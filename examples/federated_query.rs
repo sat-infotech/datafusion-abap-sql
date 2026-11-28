@@ -9,14 +9,14 @@
 use datafusion::arrow::array::{Int32Array, StringArray};
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use datafusion::arrow::record_batch::RecordBatch;
+use datafusion::arrow::util::pretty;
 use datafusion::datasource::MemTable;
 use datafusion::prelude::*;
 use datafusion_abap_sql::prelude::*;
 use std::sync::Arc;
-use tracing_subscriber;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     // Initialize logging
     tracing_subscriber::fmt::init();
 
@@ -81,7 +81,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("--- Execution Plan ---");
     println!("(Note: The join between ZI_CUSTOMER and ZI_SALESORDER should be executed");
     println!(" as a single AbapExec node, indicating full pushdown to SAP HANA)\n");
-    println!("{}\n", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
+    println!();
 
     println!("--- Sample Results ---");
     df.show_limit(5).await?;
@@ -111,7 +113,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("--- Execution Plan ---");
     println!("(Note: The ABAP side filter (Country IN ('US', 'DE')) should be pushed down,");
     println!(" but the join itself should be a HashJoin executed in DataFusion)\n");
-    println!("{}\n", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
+    println!();
 
     println!("--- Sample Results ---");
     df.show_limit(5).await?;
@@ -136,7 +140,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("--- Execution Plan ---");
     println!("(Note: Filter pushdown to ABAP, in-memory join and aggregation)\n");
-    println!("{}\n", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
+    println!();
 
     println!("--- Results ---");
     df.show().await?;
@@ -167,7 +173,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("--- Execution Plan ---");
     println!("(Note: ZI_CUSTOMER <-> ZI_SALESORDER join should be pushed to ABAP,");
     println!(" then joined in-memory with customer_segments)\n");
-    println!("{}\n", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
+    println!();
 
     println!("--- Sample Results ---");
     df.show_limit(10).await?;

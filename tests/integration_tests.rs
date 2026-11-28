@@ -6,6 +6,7 @@
 //! cargo test --test integration_tests -- --ignored
 //! ```
 
+use datafusion::catalog::CatalogProvider;
 use datafusion::prelude::*;
 use datafusion_abap_sql::prelude::*;
 use std::sync::Arc;
@@ -79,7 +80,7 @@ async fn test_filter_pushdown() {
         .unwrap();
 
     // Check that the plan contains AbapExec
-    let plan = df.explain(false, false).unwrap();
+    let plan = df.clone().explain(false, false).unwrap();
     let plan_str = format!("{:?}", plan);
     assert!(plan_str.contains("AbapExec"));
 

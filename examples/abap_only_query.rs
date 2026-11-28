@@ -5,13 +5,13 @@
 //! - Executing queries with projection, filter, and limit pushdown
 //! - Joining multiple ABAP tables with federation (pushed down to HANA)
 
+use datafusion::arrow::util::pretty;
 use datafusion::prelude::*;
 use datafusion_abap_sql::prelude::*;
 use std::sync::Arc;
-use tracing_subscriber;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     // Initialize logging
     tracing_subscriber::fmt::init();
 
@@ -46,7 +46,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Show the execution plan
     println!("\n--- Execution Plan ---");
-    println!("{}", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
 
     // Execute query
     println!("\n--- Results ---");
@@ -64,7 +65,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Show the execution plan - should show join pushed down to ABAP
     println!("\n--- Execution Plan (note: join should be pushed to ABAP) ---");
-    println!("{}", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
 
     println!("\n--- Results ---");
     df.show_limit(20).await?;
@@ -81,7 +83,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let df = ctx.sql(sql).await?;
 
     println!("\n--- Execution Plan ---");
-    println!("{}", df.explain(false, false)?.collect().await?[0]);
+    let explain_batches = df.clone().explain(false, false)?.collect().await?;
+    pretty::print_batches(&explain_batches)?;
 
     println!("\n--- Results ---");
     df.show().await?;

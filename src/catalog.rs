@@ -49,6 +49,11 @@ impl AbapCatalogProvider {
         &self.pool
     }
 
+    /// Get the default schema name
+    pub fn default_schema_name(&self) -> &str {
+        &self.default_schema_name
+    }
+
     /// Register a schema
     pub fn register_schema(&self, name: String, schema: Arc<AbapSchemaProvider>) {
         self.schemas.write().insert(name, schema);

@@ -74,7 +74,7 @@ impl AbapTableProvider {
             }
             Expr::InList(in_list) => {
                 Self::can_pushdown_expr(&in_list.expr)
-                    && in_list.list.iter().all(|e| Self::can_pushdown_expr(e))
+                    && in_list.list.iter().all(Self::can_pushdown_expr)
             }
             Expr::Cast(cast) => Self::can_pushdown_expr(&cast.expr),
             _ => false,

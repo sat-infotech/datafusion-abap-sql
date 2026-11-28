@@ -57,8 +57,7 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
 
         Expr::InList(in_list) => {
             let expr_sql = expr_to_sql(&in_list.expr)?;
-            let list_sql: Result<Vec<String>> =
-                in_list.list.iter().map(|e| expr_to_sql(e)).collect();
+            let list_sql: Result<Vec<String>> = in_list.list.iter().map(expr_to_sql).collect();
             let list_sql = list_sql?;
             if in_list.negated {
                 Ok(format!("{} NOT IN ({})", expr_sql, list_sql.join(", ")))

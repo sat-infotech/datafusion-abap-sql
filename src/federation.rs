@@ -26,9 +26,6 @@ pub async fn create_federated_table(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::connection::AbapConnectionConfig;
-
     #[tokio::test]
     async fn test_federation_table_creation() {
         // This test would require a real ODBC connection
