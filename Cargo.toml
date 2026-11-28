@@ -59,3 +59,7 @@ path = "examples/federated_query.rs"
 [[example]]
 name = "abap_only_query"
 path = "examples/abap_only_query.rs"
+
+[[example]]
+name = "case_expression_demo"
+path = "examples/case_expression_demo.rs"

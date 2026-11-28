@@ -77,6 +77,28 @@ impl AbapTableProvider {
                     && in_list.list.iter().all(Self::can_pushdown_expr)
             }
             Expr::Cast(cast) => Self::can_pushdown_expr(&cast.expr),
+            Expr::Case(case) => {
+                // Check base expression (if present)
+                let base_ok = case
+                    .expr
+                    .as_ref()
+                    .map(|e| Self::can_pushdown_expr(e))
+                    .unwrap_or(true);
+
+                // Check all WHEN and THEN expressions
+                let when_then_ok = case.when_then_expr.iter().all(|(when, then)| {
+                    Self::can_pushdown_expr(when) && Self::can_pushdown_expr(then)
+                });
+
+                // Check ELSE expression (if present)
+                let else_ok = case
+                    .else_expr
+                    .as_ref()
+                    .map(|e| Self::can_pushdown_expr(e))
+                    .unwrap_or(true);
+
+                base_ok && when_then_ok && else_ok
+            }
             _ => false,
         }
     }
@@ -226,6 +248,74 @@ mod tests {
         };
         let cast_expr = Expr::Cast(cast);
         assert!(AbapTableProvider::can_pushdown_expr(&cast_expr));
+    }
+
+    #[test]
+    fn test_can_pushdown_case_expr() {
+        use datafusion::logical_expr::{lit, Case};
+
+        // Simple searched CASE
+        let case = Case {
+            expr: None,
+            when_then_expr: vec![(
+                Box::new(col("Status").eq(lit("ACTIVE"))),
+                Box::new(lit("A")),
+            )],
+            else_expr: Some(Box::new(lit("U"))),
+        };
+        let case_expr = Expr::Case(case);
+        assert!(AbapTableProvider::can_pushdown_expr(&case_expr));
+
+        // Simple CASE with base expression
+        let case_simple = Case {
+            expr: Some(Box::new(col("Status"))),
+            when_then_expr: vec![(Box::new(lit("ACTIVE")), Box::new(lit("A")))],
+            else_expr: Some(Box::new(lit("U"))),
+        };
+        let case_simple_expr = Expr::Case(case_simple);
+        assert!(AbapTableProvider::can_pushdown_expr(&case_simple_expr));
+
+        // CASE without ELSE
+        let case_no_else = Case {
+            expr: None,
+            when_then_expr: vec![(Box::new(col("Price").gt(lit(100))), Box::new(lit("HIGH")))],
+            else_expr: None,
+        };
+        let case_no_else_expr = Expr::Case(case_no_else);
+        assert!(AbapTableProvider::can_pushdown_expr(&case_no_else_expr));
+
+        // Nested CASE
+        let inner_case = Case {
+            expr: None,
+            when_then_expr: vec![(Box::new(col("Quantity").gt(lit(10))), Box::new(lit("BULK")))],
+            else_expr: Some(Box::new(lit("SINGLE"))),
+        };
+        let outer_case = Case {
+            expr: None,
+            when_then_expr: vec![(
+                Box::new(col("Status").eq(lit("ACTIVE"))),
+                Box::new(Expr::Case(inner_case)),
+            )],
+            else_expr: Some(Box::new(lit("UNKNOWN"))),
+        };
+        let nested_case_expr = Expr::Case(outer_case);
+        assert!(AbapTableProvider::can_pushdown_expr(&nested_case_expr));
+
+        // CASE with complex conditions
+        let case_complex = Case {
+            expr: None,
+            when_then_expr: vec![(
+                Box::new(
+                    col("Status")
+                        .eq(lit("ACTIVE"))
+                        .and(col("Balance").gt(lit(1000))),
+                ),
+                Box::new(lit("PREMIUM")),
+            )],
+            else_expr: Some(Box::new(lit("BASIC"))),
+        };
+        let case_complex_expr = Expr::Case(case_complex);
+        assert!(AbapTableProvider::can_pushdown_expr(&case_complex_expr));
     }
 
     #[tokio::test]

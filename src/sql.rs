@@ -88,6 +88,33 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
             Ok(format!("CAST({} AS {})", expr_sql, type_sql))
         }
 
+        Expr::Case(case) => {
+            let mut sql = String::from("CASE");
+
+            // Optional base expression (for simple CASE)
+            if let Some(expr) = &case.expr {
+                sql.push(' ');
+                sql.push_str(&expr_to_sql(expr)?);
+            }
+
+            // WHEN...THEN clauses
+            for (when_expr, then_expr) in &case.when_then_expr {
+                sql.push_str(" WHEN ");
+                sql.push_str(&expr_to_sql(when_expr)?);
+                sql.push_str(" THEN ");
+                sql.push_str(&expr_to_sql(then_expr)?);
+            }
+
+            // Optional ELSE clause
+            if let Some(else_expr) = &case.else_expr {
+                sql.push_str(" ELSE ");
+                sql.push_str(&expr_to_sql(else_expr)?);
+            }
+
+            sql.push_str(" END");
+            Ok(sql)
+        }
+
         _ => Err(AbapError::sql_generation(format!(
             "Unsupported expression for pushdown: {:?}",
             expr
@@ -359,5 +386,179 @@ mod tests {
             "DECIMAL"
         );
         assert_eq!(datatype_to_sql(&DataType::Boolean).unwrap(), "BOOLEAN");
+    }
+
+    #[test]
+    fn test_case_expr_searched() {
+        use datafusion::logical_expr::{lit, Case, Expr};
+
+        // Searched CASE: CASE WHEN Status = 'ACTIVE' THEN 'A' WHEN Status = 'INACTIVE' THEN 'I' ELSE 'U' END
+        let case = Case {
+            expr: None,
+            when_then_expr: vec![
+                (
+                    Box::new(col("Status").eq(lit("ACTIVE"))),
+                    Box::new(lit("A")),
+                ),
+                (
+                    Box::new(col("Status").eq(lit("INACTIVE"))),
+                    Box::new(lit("I")),
+                ),
+            ],
+            else_expr: Some(Box::new(lit("U"))),
+        };
+        let expr = Expr::Case(case);
+
+        let result = expr_to_sql(&expr).unwrap();
+        // Expected: CASE WHEN "status" = 'ACTIVE' THEN 'A' WHEN "status" = 'INACTIVE' THEN 'I' ELSE 'U' END
+        assert!(result.starts_with("CASE"));
+        assert!(result.contains("WHEN"));
+        // Column names are quoted and lowercased by DataFusion
+        assert!(result.contains("\"status\""));
+        assert!(result.contains("ACTIVE"));
+        assert!(result.contains("THEN"));
+        assert!(result.contains("'A'"));
+        assert!(result.contains("INACTIVE"));
+        assert!(result.contains("'I'"));
+        assert!(result.contains("ELSE"));
+        assert!(result.contains("'U'"));
+        assert!(result.ends_with("END"));
+    }
+
+    #[test]
+    fn test_case_expr_simple() {
+        use datafusion::logical_expr::{lit, Case, Expr};
+
+        // Simple CASE: CASE Status WHEN 'ACTIVE' THEN 'A' WHEN 'INACTIVE' THEN 'I' ELSE 'U' END
+        let case = Case {
+            expr: Some(Box::new(col("Status"))),
+            when_then_expr: vec![
+                (Box::new(lit("ACTIVE")), Box::new(lit("A"))),
+                (Box::new(lit("INACTIVE")), Box::new(lit("I"))),
+            ],
+            else_expr: Some(Box::new(lit("U"))),
+        };
+        let expr = Expr::Case(case);
+
+        let result = expr_to_sql(&expr).unwrap();
+        // Expected: CASE "status" WHEN 'ACTIVE' THEN 'A' WHEN 'INACTIVE' THEN 'I' ELSE 'U' END
+        assert!(result.starts_with("CASE"));
+        // Column names are quoted and lowercased by DataFusion
+        assert!(result.contains("\"status\""));
+        assert!(result.contains("WHEN"));
+        assert!(result.contains("'ACTIVE'"));
+        assert!(result.contains("THEN"));
+        assert!(result.contains("'A'"));
+        assert!(result.contains("ELSE"));
+        assert!(result.contains("'U'"));
+        assert!(result.ends_with("END"));
+    }
+
+    #[test]
+    fn test_case_expr_no_else() {
+        use datafusion::logical_expr::{lit, Case, Expr};
+
+        // CASE without ELSE: CASE WHEN Price > 100 THEN 'HIGH' WHEN Price > 50 THEN 'MEDIUM' END
+        let case = Case {
+            expr: None,
+            when_then_expr: vec![
+                (Box::new(col("Price").gt(lit(100))), Box::new(lit("HIGH"))),
+                (Box::new(col("Price").gt(lit(50))), Box::new(lit("MEDIUM"))),
+            ],
+            else_expr: None,
+        };
+        let expr = Expr::Case(case);
+
+        let result = expr_to_sql(&expr).unwrap();
+        // Expected: CASE WHEN "price" > 100 THEN 'HIGH' WHEN "price" > 50 THEN 'MEDIUM' END
+        assert!(result.starts_with("CASE"));
+        assert!(result.contains("WHEN"));
+        // Column names are quoted and lowercased by DataFusion
+        assert!(result.contains("\"price\""));
+        assert!(result.contains("100"));
+        assert!(result.contains("THEN"));
+        assert!(result.contains("'HIGH'"));
+        assert!(result.contains("'MEDIUM'"));
+        assert!(!result.contains("ELSE"));
+        assert!(result.ends_with("END"));
+    }
+
+    #[test]
+    fn test_case_expr_nested() {
+        use datafusion::logical_expr::{lit, Case, Expr};
+
+        // Nested CASE in THEN clause
+        let inner_case = Case {
+            expr: None,
+            when_then_expr: vec![(Box::new(col("Quantity").gt(lit(10))), Box::new(lit("BULK")))],
+            else_expr: Some(Box::new(lit("SINGLE"))),
+        };
+
+        let outer_case = Case {
+            expr: None,
+            when_then_expr: vec![(
+                Box::new(col("Status").eq(lit("ACTIVE"))),
+                Box::new(Expr::Case(inner_case)),
+            )],
+            else_expr: Some(Box::new(lit("UNKNOWN"))),
+        };
+        let expr = Expr::Case(outer_case);
+
+        let result = expr_to_sql(&expr).unwrap();
+        // Expected: CASE WHEN "status" = 'ACTIVE' THEN CASE WHEN "quantity" > 10 THEN 'BULK' ELSE 'SINGLE' END ELSE 'UNKNOWN' END
+        assert!(result.starts_with("CASE"));
+        // Column names are quoted and lowercased by DataFusion
+        assert!(result.contains("\"status\""));
+        assert!(result.contains("\"quantity\""));
+        // Should contain nested CASE
+        let case_count = result.matches("CASE").count();
+        assert_eq!(
+            case_count, 2,
+            "Should have 2 CASE keywords (outer and inner)"
+        );
+        let end_count = result.matches("END").count();
+        assert_eq!(end_count, 2, "Should have 2 END keywords (outer and inner)");
+    }
+
+    #[test]
+    fn test_case_expr_with_complex_conditions() {
+        use datafusion::logical_expr::{lit, Case, Expr};
+
+        // CASE with complex WHEN conditions (AND/OR)
+        let case = Case {
+            expr: None,
+            when_then_expr: vec![
+                (
+                    Box::new(
+                        col("Status")
+                            .eq(lit("ACTIVE"))
+                            .and(col("Balance").gt(lit(1000))),
+                    ),
+                    Box::new(lit("PREMIUM")),
+                ),
+                (
+                    Box::new(
+                        col("Status")
+                            .eq(lit("ACTIVE"))
+                            .or(col("Status").eq(lit("PENDING"))),
+                    ),
+                    Box::new(lit("STANDARD")),
+                ),
+            ],
+            else_expr: Some(Box::new(lit("BASIC"))),
+        };
+        let expr = Expr::Case(case);
+
+        let result = expr_to_sql(&expr).unwrap();
+        // Expected: CASE WHEN "status" = 'ACTIVE' AND "balance" > 1000 THEN 'PREMIUM' WHEN "status" = 'ACTIVE' OR "status" = 'PENDING' THEN 'STANDARD' ELSE 'BASIC' END
+        assert!(result.contains("CASE"));
+        // Column names are quoted and lowercased by DataFusion
+        assert!(result.contains("\"status\""));
+        assert!(result.contains("\"balance\""));
+        assert!(result.contains("AND"));
+        assert!(result.contains("OR"));
+        assert!(result.contains("PREMIUM"));
+        assert!(result.contains("STANDARD"));
+        assert!(result.contains("BASIC"));
     }
 }
