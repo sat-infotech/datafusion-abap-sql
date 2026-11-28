@@ -11,7 +11,7 @@ Production-grade integration of SAP S/4HANA Cloud ABAP SQL Services with Apache 
 
 - **Full ODBC Connectivity**: Connect to SAP S/4HANA Cloud via ODBC drivers with connection pooling
 - **ABAP-Only Queries**: Complete pushdown of projections, filters, limits, and joins to SAP HANA
-- **Aggregate Pushdown**: GROUP BY, COUNT, SUM, AVG, MIN, MAX pushed to HANA (10-100x performance gain)
+- **Aggregate Pushdown**: GROUP BY, COUNT, SUM, AVG, MIN, MAX, MEDIAN, STDDEV, VARIANCE pushed to HANA (10-100x performance gain)
 - **Scalar Function Pushdown**: 70+ SQL functions (UPPER, LOWER, ROUND, SUBSTRING, CASE, etc.)
 - **Federated Queries**: Join ABAP SQL tables with external DataFusion tables (Parquet, Iceberg, Delta Lake, etc.)
 - **Schema Discovery**: Automatic Arrow schema inference with SAP semantic type mapping (DATS, TIMS, CURR, QUAN, NUMC)

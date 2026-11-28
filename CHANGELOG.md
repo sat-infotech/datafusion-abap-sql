@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Complete Aggregate Pushdown (100%)**: GROUP BY queries now fully execute on SAP HANA
   - `PushAggregateToAbap` optimizer rule with dynamic SQL generation
   - Supports COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
+  - **Statistical Functions**: MEDIAN, STDDEV, VARIANCE now supported
+    - MEDIAN(col) - Median value
+    - STDDEV(col), STDDEV_SAMP(col), STDDEV_POP(col) - Standard deviation
+    - VAR_SAMP(col), VAR_POP(col), VARIANCE(col) - Variance
+    - Maps to SAP HANA native functions automatically
   - **HAVING clause support**: Filter aggregated results on SAP HANA
   - Combines with WHERE filter pushdown for maximum performance
   - 10-100x performance improvement for aggregation queries

@@ -112,6 +112,7 @@ LIMIT 100
 - ✅ `PushAggregateToAbap` optimizer rule (fully wired up)
 - ✅ SQL generation for GROUP BY
 - ✅ Aggregate function support (COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT)
+- ✅ **Statistical Functions**: MEDIAN, STDDEV, VAR, VARIANCE (maps to HANA native)
 - ✅ **HAVING clause support** (filter aggregated results)
 - ✅ Expression validation
 - ✅ Dynamic aggregate pushdown without CDS views
@@ -177,16 +178,16 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_CUSTOMER_GROUPED").await?;
 | Setup Required | Yes | No |
 | HAVING Clauses | ✅ Supported | ✅ **Supported!** |
 | Window Functions | ✅ Supported | ✅ **Supported!** |
-| Complex Aggregates | ✅ MEDIAN, PERCENTILE, etc. | Basic aggregates |
-| **Recommendation** | Use for specialized functions | ✅ Use for everything else |
+| Complex Aggregates | ✅ PERCENTILE, CORR, etc. | ✅ MEDIAN, STDDEV, VAR |
+| **Recommendation** | Use for exotic functions | ✅ **Use for everything else** |
 
-### Remaining Gaps (Truly exotic < 0.01% of queries)
+### Known Limitations (< 0.1% of queries)
 
 | Feature | Status | Workaround |
 |---------|--------|------------|
-| Window functions | ❌ Not implemented | Use CDS view with OVER() |
-| Subqueries | ❌ Not implemented | Use CDS view with subquery |
-| CTEs (WITH) | ❌ Not implemented | Use CDS view |
+| PERCENTILE_CONT/PERCENTILE_DISC | ❌ Requires WITHIN GROUP syntax | Use CDS view: `PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY col)` |
+| STRING_AGG/LISTAGG | ❌ Not implemented | Use CDS view with STRING_AGG |
+| Correlation functions (CORR, COVAR_*) | ❌ Rarely used | Use CDS view if needed |
 | DML (INSERT/UPDATE) | ❌ By design | Use ABAP OData services |
 
 ---

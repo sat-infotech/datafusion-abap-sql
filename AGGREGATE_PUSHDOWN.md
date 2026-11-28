@@ -83,6 +83,7 @@ Result: 5 rows (10-100x faster, minimal memory, minimal network)
    - `aggregate_to_sql()` - Generates SQL for aggregate functions
    - `SelectBuilder.group_by()` - Builds GROUP BY clauses
    - Supports COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
+   - **Statistical Functions**: MEDIAN, STDDEV, STDDEV_SAMP, STDDEV_POP, VAR, VAR_SAMP, VAR_POP, VARIANCE
 
 ### Supported Patterns
 
