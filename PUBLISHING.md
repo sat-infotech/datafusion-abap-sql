@@ -1,5 +1,9 @@
 # Publishing to crates.io
 
+> **Note:** This project has automated releases! See [AUTOMATED_RELEASE.md](AUTOMATED_RELEASE.md) for the recommended approach.
+
+This document describes manual publishing. For automated releases via GitHub Actions, use the automated approach instead.
+
 ## Pre-Publication Checklist
 
 ### ✅ Completed

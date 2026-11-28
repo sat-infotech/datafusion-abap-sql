@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish-crate:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install ODBC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc
+      
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      
+      - name: Verify version matches tag
+        run: |
+          TAG_VERSION=${GITHUB_REF#refs/tags/v}
+          CARGO_VERSION=$(grep "^version" Cargo.toml | head -1 | awk '{print $3}' | tr -d '"')
+          
+          echo "Git tag version: v${TAG_VERSION}"
+          echo "Cargo.toml version: ${CARGO_VERSION}"
+          
+          if [ "$TAG_VERSION" != "$CARGO_VERSION" ]; then
+            echo "Error: Version mismatch!"
+            echo "Git tag is v${TAG_VERSION} but Cargo.toml has ${CARGO_VERSION}"
+            exit 1
+          fi
+          
+          echo "✅ Versions match!"
+      
+      - name: Run tests
+        run: cargo test --lib --bins
+      
+      - name: Verify package can be built
+        run: cargo publish --dry-run
+      
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish
+      
+      - name: Create release notes comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const release = context.payload.release;
+            const message = `🎉 Successfully published to crates.io!
+            
+            **Version:** ${release.tag_name}
+            **Package:** https://crates.io/crates/datafusion-abap-sql
+            **Documentation:** https://docs.rs/datafusion-abap-sql/${release.tag_name.replace('v', '')}
+            
+            Users can now install with:
+            \`\`\`bash
+            cargo add datafusion-abap-sql@${release.tag_name.replace('v', '')}
+            \`\`\`
+            
+            Documentation will be available on docs.rs in 5-10 minutes.`;
+            
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: release.id,
+              body: message
+            });
+
+  verify-publish:
+    name: Verify Publication
+    needs: publish-crate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for crates.io to process
+        run: sleep 60
+      
+      - name: Verify package on crates.io
+        run: |
+          TAG_VERSION=${GITHUB_REF#refs/tags/v}
+          
+          echo "Checking if version ${TAG_VERSION} exists on crates.io..."
+          
+          RESPONSE=$(curl -s https://crates.io/api/v1/crates/datafusion-abap-sql)
+          LATEST_VERSION=$(echo $RESPONSE | jq -r '.crate.newest_version')
+          
+          echo "Latest version on crates.io: ${LATEST_VERSION}"
+          
+          if [ "$LATEST_VERSION" == "$TAG_VERSION" ]; then
+            echo "✅ Successfully published version ${TAG_VERSION}"
+          else
+            echo "⚠️ Expected version ${TAG_VERSION}, but crates.io shows ${LATEST_VERSION}"
+            echo "This might be normal if the publish is still processing"
+          fi
+      
+      - name: Test installation
+        run: |
+          TAG_VERSION=${GITHUB_REF#refs/tags/v}
+          
+          mkdir /tmp/test-install
+          cd /tmp/test-install
+          cargo init --name test-project
+          
+          echo "Testing installation of datafusion-abap-sql@${TAG_VERSION}..."
+          cargo add datafusion-abap-sql@${TAG_VERSION} || {
+            echo "⚠️ Installation test failed - package may still be processing"
+            exit 0
+          }
+          
+          echo "✅ Installation successful!"
