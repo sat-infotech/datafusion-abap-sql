@@ -1,6 +1,6 @@
 [package]
 name = "datafusion-abap-sql"
-version = "0.3.0"
+version = "0.3.2"
 edition = "2021"
 authors = ["DataFusion ABAP SQL Contributors"]
 description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC with aggregate pushdown"
