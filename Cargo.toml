@@ -19,6 +19,7 @@ datafusion = "56"
 datafusion-expr = "56"
 datafusion-sql = "56"
 datafusion-optimizer = "56"
+datafusion-physical-plan = "56"
 
 # Arrow (v60 to match datafusion v56 and arrow-odbc v27)
 arrow = "60"
@@ -26,8 +27,8 @@ arrow-array = "60"
 arrow-schema = "60"
 arrow-odbc = "27"
 
-# ODBC (version must match arrow-odbc's dependency)
-odbc-api = "11"
+# ODBC (version must match arrow-odbc's dependency - arrow-odbc 27 uses odbc-api 30)
+odbc-api = "30"
 
 # Async runtime
 tokio = { version = "1.42", features = ["full"] }

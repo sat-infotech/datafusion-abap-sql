@@ -5,7 +5,6 @@ use crate::error::{AbapError, Result};
 use arrow::array::RecordBatchReader;
 use arrow_odbc::OdbcReaderBuilder;
 use arrow_schema::{DataType, Field, Schema};
-use std::sync::Arc;
 
 /// Infer the Arrow schema for an ABAP SQL table/view
 ///

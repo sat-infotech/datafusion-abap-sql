@@ -12,7 +12,7 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
     match expr {
         Expr::Column(col) => Ok(quote_identifier(&col.name)),
 
-        Expr::Literal(scalar) => scalar_to_sql(scalar),
+        Expr::Literal(scalar, _metadata) => scalar_to_sql(scalar),
 
         Expr::BinaryExpr(BinaryExpr { left, op, right }) => {
             let left_sql = expr_to_sql(left)?;
@@ -82,10 +82,12 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
             Ok(format!("{} = FALSE", sql))
         }
 
-        Expr::Cast(cast) => {
-            let expr_sql = expr_to_sql(&cast.expr)?;
-            let type_sql = datatype_to_sql(&cast.data_type)?;
-            Ok(format!("CAST({} AS {})", expr_sql, type_sql))
+        Expr::Cast(_cast) => {
+            // Cast expressions are complex in DataFusion 56
+            // For now, don't push down casts
+            Err(AbapError::sql_generation(
+                "CAST not yet supported for pushdown",
+            ))
         }
 
         _ => Err(AbapError::sql_generation(format!(

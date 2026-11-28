@@ -7,7 +7,6 @@ use async_trait::async_trait;
 use datafusion::catalog::{CatalogProvider, SchemaProvider};
 use datafusion::datasource::TableProvider;
 use parking_lot::RwLock;
-use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -73,10 +72,6 @@ impl AbapCatalogProvider {
 }
 
 impl CatalogProvider for AbapCatalogProvider {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema_names(&self) -> Vec<String> {
         self.schemas.read().keys().cloned().collect()
     }
@@ -130,10 +125,6 @@ impl AbapSchemaProvider {
 
 #[async_trait]
 impl SchemaProvider for AbapSchemaProvider {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn table_names(&self) -> Vec<String> {
         self.tables.read().keys().cloned().collect()
     }
@@ -147,16 +138,9 @@ impl SchemaProvider for AbapSchemaProvider {
             }
         }
 
-        // Try to create table on-demand
+        // Try to create table on-demand with federation support
         tracing::debug!("Loading ABAP table on-demand: {}", name);
-
-        #[cfg(feature = "federation")]
         let result = create_federated_table(name.to_string(), self.pool.clone()).await;
-
-        #[cfg(not(feature = "federation"))]
-        let result = AbapTableProvider::try_new(name.to_string(), self.pool.clone())
-            .await
-            .map(|p| Arc::new(p) as Arc<dyn TableProvider>);
 
         match result {
             Ok(table) => {

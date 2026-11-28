@@ -5,13 +5,12 @@ use crate::error::{AbapError, Result};
 use arrow::datatypes::SchemaRef;
 use arrow::record_batch::RecordBatch;
 use arrow_odbc::OdbcReaderBuilder;
+use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::execution::{RecordBatchStream, SendableRecordBatchStream, TaskContext};
 use datafusion::physical_expr::{EquivalenceProperties, Partitioning};
-use datafusion::physical_plan::{
-    DisplayAs, DisplayFormatType, ExecutionMode, ExecutionPlan, PlanProperties,
-};
+use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties};
+use datafusion_physical_plan::execution_plan::{Boundedness, EmissionType};
 use futures::stream::Stream;
-use std::any::Any;
 use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -28,17 +27,21 @@ pub struct AbapExec {
     /// Connection pool
     pool: AbapConnectionPool,
     /// Plan properties
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
 }
 
 impl AbapExec {
     /// Create a new ABAP execution plan
     pub fn new(sql: String, schema: SchemaRef, pool: AbapConnectionPool) -> Self {
-        let properties = PlanProperties::new(
-            EquivalenceProperties::new(schema.clone()),
-            Partitioning::UnknownPartitioning(1),
-            ExecutionMode::Bounded,
-        );
+        // Create plan properties
+        let eq_properties = EquivalenceProperties::new(schema.clone());
+        let partitioning = Partitioning::UnknownPartitioning(1);
+        let properties = Arc::new(PlanProperties::new(
+            eq_properties,
+            partitioning,
+            EmissionType::Final,
+            Boundedness::Bounded,
+        ));
 
         Self {
             sql,
@@ -71,15 +74,11 @@ impl ExecutionPlan for AbapExec {
         "AbapExec"
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
     }
 
@@ -98,6 +97,16 @@ impl ExecutionPlan for AbapExec {
                 "AbapExec cannot have children".to_string(),
             ))
         }
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_expr::PhysicalExpr>,
+        ) -> datafusion::common::Result<TreeNodeRecursion>,
+    ) -> datafusion::common::Result<TreeNodeRecursion> {
+        // No expressions to apply in ABAP exec
+        Ok(TreeNodeRecursion::Continue)
     }
 
     fn execute(

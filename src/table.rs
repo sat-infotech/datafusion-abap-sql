@@ -11,7 +11,6 @@ use datafusion::catalog::Session;
 use datafusion::catalog::TableProvider;
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
 use datafusion::physical_plan::ExecutionPlan;
-use std::any::Any;
 use std::sync::Arc;
 
 /// TableProvider for ABAP SQL tables and CDS views
@@ -85,7 +84,7 @@ impl AbapTableProvider {
     /// Build SQL query with pushdown
     fn build_query(
         &self,
-        projection: Option<&Vec<usize>>,
+        projection: Option<&[usize]>,
         filters: &[&Expr],
         limit: Option<usize>,
     ) -> Result<String> {
@@ -123,10 +122,6 @@ impl AbapTableProvider {
 
 #[async_trait]
 impl TableProvider for AbapTableProvider {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
@@ -154,7 +149,7 @@ impl TableProvider for AbapTableProvider {
     async fn scan(
         &self,
         _state: &dyn Session,
-        projection: Option<&Vec<usize>>,
+        projection: Option<&[usize]>,
         filters: &[Expr],
         limit: Option<usize>,
     ) -> datafusion::error::Result<Arc<dyn ExecutionPlan>> {
