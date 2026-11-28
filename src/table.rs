@@ -14,7 +14,7 @@ use datafusion::physical_plan::ExecutionPlan;
 use std::sync::Arc;
 
 /// TableProvider for ABAP SQL tables and CDS views
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AbapTableProvider {
     /// Table name
     table_name: String,
@@ -22,6 +22,8 @@ pub struct AbapTableProvider {
     schema: SchemaRef,
     /// Connection pool
     pool: AbapConnectionPool,
+    /// Pre-generated SQL (for aggregate pushdown)
+    pushed_sql: Option<String>,
 }
 
 impl AbapTableProvider {
@@ -34,6 +36,7 @@ impl AbapTableProvider {
             table_name,
             schema,
             pool,
+            pushed_sql: None,
         })
     }
 
@@ -47,12 +50,33 @@ impl AbapTableProvider {
             table_name,
             schema,
             pool,
+            pushed_sql: None,
+        }
+    }
+
+    /// Create a provider with pushed-down SQL (for aggregate pushdown)
+    pub fn with_pushed_sql(
+        table_name: String,
+        schema: SchemaRef,
+        pool: AbapConnectionPool,
+        sql: String,
+    ) -> Self {
+        Self {
+            table_name,
+            schema,
+            pool,
+            pushed_sql: Some(sql),
         }
     }
 
     /// Get the table name
     pub fn table_name(&self) -> &str {
         &self.table_name
+    }
+
+    /// Get the connection pool
+    pub fn pool(&self) -> &AbapConnectionPool {
+        &self.pool
     }
 
     /// Check if an expression can be pushed down
@@ -197,20 +221,30 @@ impl TableProvider for AbapTableProvider {
         filters: &[Expr],
         limit: Option<usize>,
     ) -> datafusion::error::Result<Arc<dyn ExecutionPlan>> {
-        // Separate pushable and non-pushable filters
-        let filter_refs: Vec<&Expr> = filters.iter().collect();
-        let pushable_filters: Vec<&Expr> = filter_refs
-            .iter()
-            .copied()
-            .filter(|e| Self::can_pushdown_expr(e))
-            .collect();
+        // If we have pre-generated SQL (from aggregate pushdown), use it
+        let sql = if let Some(pushed_sql) = &self.pushed_sql {
+            tracing::debug!(
+                "Using pre-generated SQL from aggregate pushdown: {}",
+                pushed_sql
+            );
+            pushed_sql.clone()
+        } else {
+            // Separate pushable and non-pushable filters
+            let filter_refs: Vec<&Expr> = filters.iter().collect();
+            let pushable_filters: Vec<&Expr> = filter_refs
+                .iter()
+                .copied()
+                .filter(|e| Self::can_pushdown_expr(e))
+                .collect();
 
-        // Build SQL with pushdown
-        let sql = self
-            .build_query(projection, &pushable_filters, limit)
-            .map_err(|e| datafusion::error::DataFusionError::External(Box::new(e)))?;
+            // Build SQL with pushdown
+            let sql = self
+                .build_query(projection, &pushable_filters, limit)
+                .map_err(|e| datafusion::error::DataFusionError::External(Box::new(e)))?;
 
-        tracing::debug!("Generated ABAP SQL: {}", sql);
+            tracing::debug!("Generated ABAP SQL: {}", sql);
+            sql
+        };
 
         // Determine result schema based on projection
         let result_schema = if let Some(proj_indices) = projection {

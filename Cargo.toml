@@ -1,9 +1,9 @@
 [package]
 name = "datafusion-abap-sql"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
 authors = ["DataFusion ABAP SQL Contributors"]
-description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC"
+description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC with aggregate pushdown"
 license = "Apache-2.0"
 repository = "https://github.com/sat-infotech/datafusion-abap-sql"
 keywords = ["datafusion", "arrow", "sap", "abap", "odbc"]
@@ -67,3 +67,7 @@ path = "examples/case_expression_demo.rs"
 [[example]]
 name = "scalar_functions_demo"
 path = "examples/scalar_functions_demo.rs"
+
+[[example]]
+name = "aggregate_pushdown_demo"
+path = "examples/aggregate_pushdown_demo.rs"
