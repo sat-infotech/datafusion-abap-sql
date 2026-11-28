@@ -1,145 +1,59 @@
-# Getting Started with DataFusion ABAP SQL
+# Getting Started
 
-This guide walks you through setting up and using the DataFusion ABAP SQL library.
+Quick start guide for DataFusion ABAP SQL.
 
-## Table of Contents
-
-1. [Prerequisites](#prerequisites)
-2. [Installation](#installation)
-3. [Configuration](#configuration)
-4. [Your First Query](#your-first-query)
-5. [Understanding Pushdown](#understanding-pushdown)
-6. [Federated Queries](#federated-queries)
-7. [Troubleshooting](#troubleshooting)
+---
 
 ## Prerequisites
 
-### 1. SAP HANA ODBC Driver
-
-You need the SAP HANA Client with ODBC support installed on your system.
-
-**Download:**
-- Visit [SAP Support Portal](https://support.sap.com/)
-- Navigate to Software Downloads
-- Search for "SAP HANA CLIENT"
-- Download the appropriate version for your OS
-
-**Installation (Linux/macOS):**
-```bash
-# Extract the downloaded archive
-tar -xzf hanaclient-*.tar.gz
-cd SAP_HANA_CLIENT
-
-# Run the installer
-./hdbinst
-
-# Add to your environment (add to ~/.bashrc or ~/.zshrc)
-export PATH=$PATH:/usr/sap/hdbclient
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/sap/hdbclient
-```
-
-**Installation (Windows):**
-- Run the installer executable
-- Follow the installation wizard
-- The ODBC driver will be automatically registered
-
-**Verify Installation:**
-```bash
-# Check ODBC driver is available
-odbcinst -q -d | grep -i hdb  # Linux/macOS
-```
-
-### 2. SAP S/4HANA Access
-
-You need:
-- SAP S/4HANA Cloud or On-Premise system access
-- ABAP SQL Services enabled
-- Valid user credentials with query permissions
-- Network access to the SAP system (firewall rules configured)
-
-### 3. Rust Development Environment
+### 1. Install ODBC Driver Manager
 
 ```bash
-# Install Rust (if not already installed)
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Ubuntu/Debian
+sudo apt-get install unixodbc-dev unixodbc
 
-# Verify installation
-rustc --version
-cargo --version
+# macOS
+brew install unixodbc
+
+# Windows
+# Built-in - no installation needed
 ```
+
+### 2. Install SAP HANA ODBC Driver
+
+1. Download SAP HANA Client from SAP Support Portal
+2. Install with ODBC support
+3. Driver name: `HDBODBC` (or `HDBODBC32` for 32-bit)
+
+### 3. Verify ODBC Installation
+
+```bash
+# List available drivers
+odbcinst -q -d
+
+# Should show:
+# [HDBODBC]
+# Driver=/path/to/libodbcHDB.so
+```
+
+---
 
 ## Installation
 
-### Create a New Project
-
-```bash
-cargo new my-abap-query
-cd my-abap-query
-```
-
-### Add Dependencies
-
-Edit `Cargo.toml`:
+Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-datafusion-abap-sql = "0.1"
-datafusion = "43.0"
+datafusion-abap-sql = "0.3"
+datafusion = "56.0"
 tokio = { version = "1", features = ["full"] }
-tracing-subscriber = "0.3"
-anyhow = "1.0"
 ```
 
-## Configuration
+---
 
-### Connection String Format
+## Basic Usage
 
-The connection string follows the ODBC DSN-less connection format:
-
-```
-Driver={HDBODBC};
-Host=<your-sap-host>;
-Port=<port>;
-TypeMap=semantic;
-Client=<client-number>;
-User=<username>;
-Pwd=<password>;
-ServicePath=/sap/bc/sql/sql1/sap/<CDS_VIEW>
-```
-
-### Environment Variable Setup
-
-Create a `.env` file (don't commit this to git!):
-
-```bash
-ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};Host=api.example.com;Port=443;TypeMap=semantic;Client=100;User=QUERYUSER;Pwd=YourPassword123;ServicePath=/sap/bc/sql/sql1/sap/ZI_CUSTOMER"
-```
-
-### Connection Parameters Explained
-
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| Driver | ODBC driver name | `{HDBODBC}` |
-| Host | SAP system hostname/URL | `api.example.com` |
-| Port | Connection port | `443` (HTTPS), `30015` (HANA) |
-| TypeMap | Type mapping mode | `semantic` (recommended) |
-| Client | SAP client number | `100`, `200`, etc. |
-| User | SAP username | Your SAP user ID |
-| Pwd | SAP password | Your password |
-| ServicePath | ABAP SQL Service path | `/sap/bc/sql/sql1/sap/<VIEW>` |
-
-### Additional Options
-
-```rust
-let config = AbapConnectionConfig::new(connection_string)
-    .with_batch_size(65536)         // Tune based on row size
-    .with_query_timeout(300)        // 5 minutes
-    .with_connection_timeout(30);   // 30 seconds
-```
-
-## Your First Query
-
-Create `src/main.rs`:
+### 1. Simple Query
 
 ```rust
 use datafusion::prelude::*;
@@ -148,233 +62,494 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize logging
-    tracing_subscriber::fmt::init();
+    // Configure connection
+    let config = AbapConnectionConfig::new(
+        "Driver={HDBODBC};\
+         Host=your-host.com;\
+         Port=443;\
+         TypeMap=semantic;\
+         Client=100;\
+         User=YOUR_USER;\
+         Pwd=YOUR_PASSWORD;\
+         ServicePath=/sap/bc/sql/sql1/sap/YOUR_CDS_VIEW"
+            .to_string(),
+    );
 
-    // Load connection string from environment
-    let connection_string = std::env::var("ABAP_ODBC_CONNECTION_STRING")
-        .expect("Set ABAP_ODBC_CONNECTION_STRING environment variable");
-
-    // Create configuration
-    let config = AbapConnectionConfig::new(connection_string)
-        .with_batch_size(10000)
-        .with_query_timeout(300);
-
-    println!("Connecting to SAP HANA...");
-    
-    // Create ABAP catalog
+    // Create catalog
     let catalog = AbapCatalogProvider::try_new(config).await?;
-    
-    println!("Connected successfully!");
 
-    // Create DataFusion context and register catalog
+    // Register with DataFusion
     let ctx = SessionContext::new();
     ctx.register_catalog("abap", Arc::new(catalog));
 
-    // Execute a simple query
-    println!("\nExecuting query...");
+    // Run query
     let df = ctx
-        .sql("SELECT * FROM abap.default.T001 LIMIT 5")
+        .sql("SELECT * FROM abap.default.YOUR_CDS_VIEW LIMIT 10")
         .await?;
 
-    // Show results
     df.show().await?;
-
-    println!("\nQuery completed successfully!");
 
     Ok(())
 }
 ```
 
-### Run Your First Query
+---
+
+## Connection Configuration
+
+### Connection String Format
+
+```
+Driver={HDBODBC};
+Host=<hostname>;
+Port=<port>;
+TypeMap=semantic;
+Client=<client_number>;
+User=<username>;
+Pwd=<password>;
+ServicePath=/sap/bc/sql/sql1/sap/<CDS_VIEW>
+```
+
+### Advanced Configuration
+
+```rust
+let config = AbapConnectionConfig::new(connection_string)
+    .with_batch_size(65536)              // Records per batch (default: 65536)
+    .with_query_timeout(300)             // Query timeout in seconds
+    .with_connection_timeout(30);        // Connection timeout in seconds
+```
+
+### Environment Variables
 
 ```bash
-export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};..."
-cargo run
+# Set connection string in environment
+export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};Host=..."
+
+# Use in code
+let config = AbapConnectionConfig::from_env()?;
 ```
 
-## Understanding Pushdown
+---
 
-Pushdown optimization sends operations to SAP HANA instead of processing in Rust.
+## Common Patterns
 
-### Good Pushdown (Executed on HANA)
-
-```rust
-// ✅ All these push down to HANA
-let df = ctx.sql(r#"
-    SELECT CustomerID, CustomerName, Country
-    FROM abap.default.ZI_CUSTOMER
-    WHERE Country = 'US'
-      AND Status = 'ACTIVE'
-      AND CreatedDate >= DATE '2024-01-01'
-    ORDER BY CustomerName
-    LIMIT 100
-"#).await?;
-```
-
-### Verifying Pushdown
+### Filter Pushdown
 
 ```rust
-// Show execution plan
-let plan = df.explain(false, false)?;
-plan.show().await?;
-
-// Look for "AbapExec" node - this means pushdown worked!
-```
-
-### What Pushes Down?
-
-✅ **Supported (pushed to HANA):**
-- Column projection: `SELECT col1, col2`
-- Filters: `WHERE col = value`, `col IN (...)`, `col BETWEEN ... AND ...`
-- Comparisons: `=`, `!=`, `<`, `<=`, `>`, `>=`
-- Logic: `AND`, `OR`, `NOT`
-- Null checks: `IS NULL`, `IS NOT NULL`
-- Pattern matching: `LIKE`
-- Limits: `LIMIT N`
-- Joins between ABAP tables
-- Aggregations: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP BY`
-
-❌ **Not Supported (computed in Rust):**
-- UDFs: `UPPER(col)`, custom functions
-- Complex expressions DataFusion can't translate
-- Joins between ABAP and non-ABAP tables (federated)
-
-## Federated Queries
-
-Combine ABAP data with other sources seamlessly.
-
-### Example: ABAP + Parquet
-
-```rust
-// Register ABAP catalog
-let abap_catalog = AbapCatalogProvider::try_new(config).await?;
-ctx.register_catalog("abap", Arc::new(abap_catalog));
-
-// Register Parquet file
-ctx.register_parquet(
-    "enrichment",
-    "data/customer_enrichment.parquet",
-    ParquetReadOptions::default(),
-).await?;
-
-// Join them!
-let df = ctx.sql(r#"
-    SELECT 
-        c.CustomerID,
-        c.CustomerName,
-        c.Country,
-        e.segment,
-        e.lifetime_value
-    FROM abap.default.ZI_CUSTOMER c
-    JOIN enrichment e ON c.CustomerID = e.customer_id
-    WHERE c.Country = 'US'
-"#).await?;
+// All WHERE clauses push to SAP HANA
+let df = ctx
+    .sql(
+        "SELECT CustomerID, CustomerName, Country 
+         FROM abap.default.Customer 
+         WHERE Country = 'US' 
+           AND Status = 'ACTIVE'
+           AND Revenue > 100000
+         ORDER BY Revenue DESC
+         LIMIT 100",
+    )
+    .await?;
 
 df.show().await?;
 ```
 
-### How Federation Works
-
-1. **ABAP filter pushdown**: `WHERE c.Country = 'US'` executes on HANA
-2. **Data retrieval**: Filtered ABAP data streamed to Rust
-3. **Local join**: DataFusion performs HashJoin with Parquet data
-4. **Result**: Combined dataset ready for analysis
-
-### Federation Best Practices
-
-1. **Filter ABAP tables first** - reduce data movement
-2. **Put smaller tables on the right** - optimize join performance
-3. **Use proper join keys** - ensure data types match
-4. **Monitor execution plans** - verify pushdown is working
-
-## Troubleshooting
-
-### Connection Errors
-
-**Problem**: `Failed to connect to ABAP SQL service`
-
-**Solutions**:
-1. Verify ODBC driver is installed: `odbcinst -q -d`
-2. Check network connectivity: `ping <sap-host>`
-3. Verify credentials are correct
-4. Check firewall rules allow connection
-5. Verify ServicePath is correct for your CDS view
-
-### Schema Discovery Fails
-
-**Problem**: `Schema inference error: Failed to execute schema query`
-
-**Solutions**:
-1. Ensure table/view exists in SAP
-2. Check you have SELECT permission
-3. Verify the view is activated in SAP
-4. Try querying the table directly in SAP GUI first
-
-### Slow Query Performance
-
-**Problem**: Queries take too long
-
-**Solutions**:
-1. Check execution plan: `df.explain(false, false)?.show().await?`
-2. Verify filters are pushed down (look for `AbapExec` with SQL)
-3. Tune batch size: `.with_batch_size(100000)`
-4. Add indexes in SAP HANA for filter columns
-5. Reduce result set with better filters
-
-### Type Mismatch Errors
-
-**Problem**: `Arrow error: Invalid type conversion`
-
-**Solutions**:
-1. Use `TypeMap=semantic` in connection string
-2. Check SAP type mappings in documentation
-3. Explicitly cast types if needed: `CAST(col AS VARCHAR)`
-
-### Memory Issues
-
-**Problem**: Out of memory with large result sets
-
-**Solutions**:
-1. Use `LIMIT` to reduce result size
-2. Process in batches
-3. Tune `batch_size` to smaller value
-4. Use streaming instead of `collect()`
+### Aggregate Pushdown
 
 ```rust
-// Good for large results - streams data
-let mut stream = df.execute_stream().await?;
-while let Some(batch) = stream.next().await {
-    let batch = batch?;
-    // Process batch
-}
+use datafusion_abap_sql::PushAggregateToAbap;
 
-// Avoid for large results - loads all into memory
-let results = df.collect().await?;  // ❌ Can OOM
+// Enable aggregate pushdown
+ctx.add_optimizer_rule(Arc::new(PushAggregateToAbap::new()));
+
+// GROUP BY executes on SAP HANA
+let df = ctx
+    .sql(
+        "SELECT 
+             Country,
+             COUNT(*) as customer_count,
+             SUM(Revenue) as total_revenue,
+             AVG(Revenue) as avg_revenue
+         FROM abap.default.Customer
+         GROUP BY Country
+         HAVING COUNT(*) > 10",
+    )
+    .await?;
+
+df.show().await?;
 ```
+
+### Join Queries
+
+```rust
+// Join executes entirely on SAP HANA
+let df = ctx
+    .sql(
+        "SELECT 
+             c.CustomerName,
+             o.OrderID,
+             o.OrderDate,
+             o.Amount
+         FROM abap.default.Customer c
+         INNER JOIN abap.default.Orders o 
+             ON c.CustomerID = o.CustomerID
+         WHERE c.Country = 'US'
+           AND o.OrderDate >= DATE '2024-01-01'",
+    )
+    .await?;
+
+df.show().await?;
+```
+
+### Window Functions
+
+```rust
+use datafusion_abap_sql::PushWindowToAbap;
+
+// Enable window function pushdown
+ctx.add_optimizer_rule(Arc::new(PushWindowToAbap::new()));
+
+let df = ctx
+    .sql(
+        "SELECT 
+             OrderID,
+             CustomerID,
+             Amount,
+             ROW_NUMBER() OVER (
+                 PARTITION BY CustomerID 
+                 ORDER BY OrderDate
+             ) as row_num,
+             SUM(Amount) OVER (
+                 PARTITION BY CustomerID 
+                 ORDER BY OrderDate
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+             ) as running_total
+         FROM abap.default.Orders",
+    )
+    .await?;
+
+df.show().await?;
+```
+
+### Subqueries
+
+```rust
+let df = ctx
+    .sql(
+        "SELECT * FROM abap.default.Customer
+         WHERE Country IN (
+             SELECT Country FROM abap.default.TopCountries 
+             WHERE Rank <= 10
+         )
+         AND Revenue > (
+             SELECT AVG(Revenue) FROM abap.default.Customer
+         )",
+    )
+    .await?;
+
+df.show().await?;
+```
+
+### CTEs (Common Table Expressions)
+
+```rust
+let df = ctx
+    .sql(
+        "WITH 
+         high_value_customers AS (
+             SELECT CustomerID, Revenue
+             FROM abap.default.Customer
+             WHERE Revenue > 100000
+         ),
+         recent_orders AS (
+             SELECT CustomerID, COUNT(*) as order_count
+             FROM abap.default.Orders
+             WHERE OrderDate >= DATE '2024-01-01'
+             GROUP BY CustomerID
+         )
+         SELECT 
+             c.CustomerID,
+             c.Revenue,
+             o.order_count
+         FROM high_value_customers c
+         LEFT JOIN recent_orders o ON c.CustomerID = o.CustomerID",
+    )
+    .await?;
+
+df.show().await?;
+```
+
+### Federated Queries
+
+```rust
+// Register local Parquet table
+ctx.register_parquet(
+    "enrichment_data",
+    "/path/to/enrichment.parquet",
+    ParquetReadOptions::default(),
+)
+.await?;
+
+// Join ABAP with local data
+let df = ctx
+    .sql(
+        "SELECT 
+             c.CustomerID,
+             c.CustomerName,
+             c.Revenue,
+             e.segment,
+             e.lifetime_value
+         FROM abap.default.Customer c
+         JOIN enrichment_data e ON c.CustomerID = e.customer_id
+         WHERE c.Country = 'US'",
+    )
+    .await?;
+
+df.show().await?;
+```
+
+---
+
+## Running Examples
+
+### Basic Query Example
+
+```bash
+# Set connection string
+export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};..."
+
+# Run example
+cargo run --example abap_only_query
+```
+
+### Aggregate Pushdown Example
+
+```bash
+cargo run --example aggregate_pushdown_demo
+```
+
+### Federated Query Example
+
+```bash
+cargo run --example federated_query
+```
+
+### Scalar Functions Example
+
+```bash
+cargo run --example scalar_functions_demo
+```
+
+---
+
+## Debugging & Monitoring
+
+### Enable Tracing
+
+```rust
+use tracing_subscriber;
+
+tracing_subscriber::fmt()
+    .with_env_filter("datafusion_abap_sql=debug")
+    .init();
+```
+
+### View Query Plans
+
+```rust
+let df = ctx.sql("SELECT ...").await?;
+
+// Logical plan
+println!("{}", df.logical_plan());
+
+// Physical plan (with execution details)
+df.explain(false, false)?.show().await?;
+
+// Optimized plan
+df.explain(true, false)?.show().await?;
+```
+
+### Verify Pushdown
+
+Look for `AbapExec` nodes in the execution plan:
+
+```
+PhysicalPlan:
+  AbapExec: SELECT CustomerID, CustomerName FROM Customer WHERE Country = 'US'
+```
+
+If you see `TableScan` instead of `AbapExec`, the query is not being pushed down.
+
+---
+
+## Performance Tips
+
+### 1. Use Appropriate Batch Size
+
+```rust
+// For narrow tables (few columns)
+config.with_batch_size(100000)
+
+// For wide tables (many columns)
+config.with_batch_size(10000)
+```
+
+### 2. Enable All Optimizer Rules
+
+```rust
+use datafusion_abap_sql::*;
+
+ctx.add_optimizer_rule(Arc::new(PushAggregateToAbap::new()));
+ctx.add_optimizer_rule(Arc::new(PushWindowToAbap::new()));
+// Add other custom optimizers as needed
+```
+
+### 3. Project Only Needed Columns
+
+```rust
+// Good - only fetches 3 columns
+SELECT CustomerID, CustomerName, Country FROM Customer
+
+// Bad - fetches all columns
+SELECT * FROM Customer
+```
+
+### 4. Use Filters Early
+
+```rust
+// Good - filter on HANA first
+SELECT * FROM Customer 
+WHERE Country = 'US' 
+  AND Status = 'ACTIVE'
+LIMIT 100
+
+// Bad - fetches all then filters
+SELECT * FROM Customer LIMIT 100
+-- Then filter in DataFusion
+```
+
+### 5. Put Large Tables First in Joins
+
+```rust
+// Good - filter large ABAP table first
+FROM abap.default.LargeTable l
+JOIN small_local_table s ON l.id = s.id
+WHERE l.date >= DATE '2024-01-01'
+
+// Bad - small table first
+FROM small_local_table s
+JOIN abap.default.LargeTable l ON s.id = l.id
+```
+
+---
+
+## Testing
+
+### Unit Tests
+
+```bash
+cargo test
+```
+
+### Integration Tests (requires ODBC connection)
+
+```bash
+export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};..."
+cargo test --test integration_tests -- --ignored
+```
+
+### Run All Tests
+
+```bash
+cargo test --all-features
+```
+
+---
+
+## Common Issues
+
+### Issue: "Driver not found"
+
+**Solution:**
+```bash
+# Check ODBC drivers
+odbcinst -q -d
+
+# If HDBODBC missing, reinstall SAP HANA Client
+```
+
+### Issue: "Connection timeout"
+
+**Solution:**
+```rust
+let config = AbapConnectionConfig::new(connection_string)
+    .with_connection_timeout(60); // Increase timeout
+```
+
+### Issue: "Query not pushed down"
+
+**Solution:**
+1. Check if optimizer rule is registered
+2. Verify query uses only ABAP tables
+3. Use `df.explain(false, false)?` to view plan
+
+### Issue: "Column name case mismatch"
+
+**Solution:**
+```sql
+-- Use quoted identifiers for case-sensitive columns
+SELECT "CustomerId", "CustomerName" FROM Customer
+```
+
+---
+
+## Security Best Practices
+
+### 1. Never Hardcode Credentials
+
+```rust
+// Bad
+let config = AbapConnectionConfig::new(
+    "Driver={HDBODBC};User=ADMIN;Pwd=password123;...".to_string()
+);
+
+// Good - use environment variables
+use std::env;
+let connection_string = env::var("ABAP_ODBC_CONNECTION_STRING")?;
+let config = AbapConnectionConfig::new(connection_string);
+```
+
+### 2. Enable TLS/SSL
+
+```
+Driver={HDBODBC};
+Host=your-host.com;
+Port=443;
+encrypt=true;
+sslValidateCertificate=true;
+...
+```
+
+### 3. Set Query Timeouts
+
+```rust
+let config = AbapConnectionConfig::new(connection_string)
+    .with_query_timeout(300); // 5 minutes max
+```
+
+### 4. Use Read-Only Access
+
+Configure SAP user with read-only privileges for the ABAP SQL service.
+
+---
 
 ## Next Steps
 
-1. Explore the [examples](examples/) directory
-2. Read the [full documentation](README.md)
-3. Try the federated query example
-4. Build your own integration!
+- **Features:** See [FEATURES.md](FEATURES.md) for complete feature list
+- **Examples:** Explore `examples/` directory
+- **API Docs:** Run `cargo doc --open`
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md)
 
-## Getting Help
+---
 
-- Check the [README](README.md) for detailed documentation
-- Review [examples](examples/) for common patterns
-- Open an issue on GitHub for bugs
-- Consult DataFusion docs for query optimization tips
-
-## Security Checklist
-
-Before deploying:
-
-- [ ] Credentials stored securely (not in code)
-- [ ] Connection string uses environment variables
-- [ ] TLS/SSL enabled for production
-- [ ] Query timeouts configured
-- [ ] Proper error handling implemented
-- [ ] Logging doesn't expose sensitive data
-- [ ] User has minimum required permissions
+**Need Help?**
+- GitHub Issues: https://github.com/sat-infotech/datafusion-abap-sql/issues
+- Documentation: https://docs.rs/datafusion-abap-sql

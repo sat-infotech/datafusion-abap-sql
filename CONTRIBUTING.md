@@ -1,23 +1,10 @@
-# Contributing to DataFusion ABAP SQL
+# Contributing Guide
 
-Thank you for your interest in contributing! This document provides guidelines and instructions for contributing.
+Thank you for contributing to DataFusion ABAP SQL! This guide will help you get started.
 
-## Table of Contents
+---
 
-1. [Code of Conduct](#code-of-conduct)
-2. [Getting Started](#getting-started)
-3. [Development Setup](#development-setup)
-4. [Project Structure](#project-structure)
-5. [Making Changes](#making-changes)
-6. [Testing](#testing)
-7. [Submitting Changes](#submitting-changes)
-8. [Coding Standards](#coding-standards)
-
-## Code of Conduct
-
-This project adheres to a code of conduct that promotes a welcoming and inclusive environment. Please be respectful and professional in all interactions.
-
-## Getting Started
+## Quick Start
 
 ### Prerequisites
 
@@ -25,142 +12,263 @@ This project adheres to a code of conduct that promotes a welcoming and inclusiv
 - SAP HANA ODBC driver (for integration tests)
 - Git
 
-### Fork and Clone
-
-1. Fork the repository on GitHub
-2. Clone your fork locally:
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/datafusion-abap-sql.git
-   cd datafusion-abap-sql
-   ```
-3. Add upstream remote:
-   ```bash
-   git remote add upstream https://github.com/ORIGINAL_OWNER/datafusion-abap-sql.git
-   ```
-
-## Development Setup
-
-### Install Dependencies
+### Setup
 
 ```bash
-# Install Rust toolchain
-rustup update stable
+# Fork and clone
+git clone https://github.com/YOUR_USERNAME/datafusion-abap-sql.git
+cd datafusion-abap-sql
 
-# Install development tools
+# Add upstream
+git remote add upstream https://github.com/sat-infotech/datafusion-abap-sql.git
+
+# Install tools
 rustup component add rustfmt clippy
-```
 
-### Build the Project
-
-```bash
+# Build
 cargo build
+
+# Test
+cargo test
 ```
 
-### Run Tests
+---
+
+## Development Workflow
+
+### 1. Create a Branch
 
 ```bash
-# Run unit tests
-cargo test --lib
-
-# Run integration tests (requires ODBC connection)
-export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};..."
-cargo test --test integration_tests -- --ignored
+git checkout -b feature/your-feature-name
 ```
 
-### Check Code Quality
+### 2. Make Changes
+
+Edit code, following our [coding standards](#coding-standards).
+
+### 3. Test Your Changes
 
 ```bash
 # Format code
 cargo fmt
 
-# Run linter
+# Check for errors
 cargo clippy -- -D warnings
 
-# Generate documentation
-cargo doc --open
+# Run tests
+cargo test
+
+# Run integration tests (if ODBC available)
+export ABAP_ODBC_CONNECTION_STRING="Driver={HDBODBC};..."
+cargo test --test integration_tests -- --ignored
+
+# Build documentation
+cargo doc --no-deps --open
 ```
 
-## Project Structure
+### 4. Commit Changes
 
-```
-datafusion-abap-sql/
-├── src/
-│   ├── lib.rs           # Library entry point
-│   ├── connection.rs    # ODBC connection management
-│   ├── schema.rs        # Schema discovery and type mapping
-│   ├── sql.rs           # SQL generation and expression translation
-│   ├── table.rs         # TableProvider implementation
-│   ├── exec.rs          # Physical execution plan
-│   ├── federation.rs    # Federation support
-│   ├── catalog.rs       # Catalog and schema providers
-│   └── error.rs         # Error types
-├── examples/
-│   ├── abap_only_query.rs      # ABAP-only query example
-│   └── federated_query.rs      # Federated query example
-├── tests/
-│   └── integration_tests.rs    # Integration tests
-├── Cargo.toml
-├── README.md
-├── GETTING_STARTED.md
-└── CONTRIBUTING.md
+```bash
+git add -A
+git commit -m "feat: add awesome feature"
 ```
 
-## Making Changes
-
-### Branch Naming
-
-Use descriptive branch names:
-- `feature/add-aggregation-pushdown`
-- `fix/null-handling-bug`
-- `docs/improve-readme`
-- `refactor/simplify-sql-generation`
-
-### Commit Messages
-
-Follow conventional commit format:
-
+**Commit Message Format:**
 ```
-<type>(<scope>): <subject>
+<type>: <description>
 
-<body>
+[optional body]
 
-<footer>
+[optional footer]
 ```
 
 **Types:**
 - `feat`: New feature
 - `fix`: Bug fix
 - `docs`: Documentation changes
-- `refactor`: Code refactoring
 - `test`: Test changes
-- `chore`: Build/tooling changes
+- `refactor`: Code refactoring
 - `perf`: Performance improvements
+- `chore`: Maintenance tasks
 
-**Examples:**
-```
-feat(federation): add support for aggregation pushdown
+### 5. Push and Create PR
 
-Implement logic to push COUNT, SUM, AVG, MIN, MAX aggregations
-to SAP HANA when possible. This significantly improves query
-performance for aggregation queries.
-
-Closes #123
+```bash
+git push origin feature/your-feature-name
 ```
 
+Then create a Pull Request on GitHub.
+
+---
+
+## Project Structure
+
 ```
-fix(schema): handle NULL values in DATS fields
-
-Previously, NULL DATS fields caused parsing errors. Now they
-are correctly represented as NULL Date32 values.
-
-Fixes #456
+datafusion-abap-sql/
+├── src/
+│   ├── lib.rs              # Library entry point, public API
+│   ├── connection.rs       # ODBC connection management
+│   ├── schema.rs           # Schema discovery, type mapping
+│   ├── sql.rs              # SQL generation, expression translation
+│   ├── table.rs            # TableProvider implementation
+│   ├── exec.rs             # Physical execution plan
+│   ├── federation.rs       # Federation optimizer rules
+│   ├── catalog.rs          # Catalog and schema providers
+│   ├── aggregate.rs        # Aggregate pushdown optimizer
+│   ├── window.rs           # Window function pushdown
+│   └── error.rs            # Error types
+├── examples/               # Usage examples
+├── tests/                  # Integration tests
+├── benches/                # Benchmarks
+└── docs/                   # Additional documentation
 ```
 
-## Testing
+### Key Components
+
+#### `connection.rs`
+- ODBC connection pooling
+- Connection string parsing
+- Retry logic
+
+#### `schema.rs`
+- Arrow schema inference from ODBC
+- SAP type mapping (DATS, TIMS, CURR, etc.)
+- Column metadata handling
+
+#### `sql.rs`
+- Expression translation (DataFusion → SQL)
+- Filter pushdown SQL generation
+- Aggregate function mapping
+- Window function SQL generation
+
+#### `table.rs`
+- `TableProvider` trait implementation
+- Scan planning and optimization
+- Pushed SQL execution
+
+#### `exec.rs`
+- `ExecutionPlan` trait implementation
+- Arrow batch streaming
+- ODBC result set handling
+
+#### `federation.rs`
+- Optimizer rules for join pushdown
+- Multi-table ABAP query detection
+- Federation planning
+
+---
+
+## Adding Features
+
+### Adding a New Scalar Function
+
+1. **Update `expr_to_sql()` in `src/sql.rs`:**
+
+```rust
+match func.name() {
+    "YOUR_FUNCTION" => {
+        // Validate argument count
+        if args.len() != expected_count {
+            return Err(AbapError::sql_generation(...));
+        }
+        
+        // Convert arguments
+        let arg_sql = args.iter()
+            .map(|arg| expr_to_sql(arg))
+            .collect::<Result<Vec<_>>>()?
+            .join(", ");
+        
+        // Generate SQL (map to HANA function name if different)
+        Ok(format!("HANA_FUNCTION_NAME({})", arg_sql))
+    }
+    // ... existing cases
+}
+```
+
+2. **Add test in `tests/unit_tests.rs`:**
+
+```rust
+#[test]
+fn test_your_function_pushdown() {
+    let expr = col("column").your_function();
+    let sql = expr_to_sql(&expr).unwrap();
+    assert_eq!(sql, "HANA_FUNCTION_NAME(column)");
+}
+```
+
+3. **Update documentation in `FEATURES.md`**
+
+### Adding a New Aggregate Function
+
+1. **Update `aggregate_to_sql()` in `src/sql.rs`:**
+
+```rust
+match func_name.as_str() {
+    "YOUR_AGGREGATE" => {
+        // Validate args
+        if args.len() != 1 {
+            return Err(AbapError::sql_generation(...));
+        }
+        
+        let arg_sql = expr_to_sql(&args[0])?;
+        
+        // Map to HANA name if different
+        let hana_func = "HANA_AGG_NAME";
+        
+        if distinct {
+            Ok(format!("{}(DISTINCT {})", hana_func, arg_sql))
+        } else {
+            Ok(format!("{}({})", hana_func, arg_sql))
+        }
+    }
+    // ... existing cases
+}
+```
+
+2. **Test aggregate pushdown**
+3. **Update `FEATURES.md` documentation**
+
+### Adding a New Optimizer Rule
+
+1. **Create new module in `src/`:**
+
+```rust
+use datafusion::optimizer::optimizer::OptimizerRule;
+
+pub struct YourOptimizer {
+    // fields
+}
+
+impl OptimizerRule for YourOptimizer {
+    fn name(&self) -> &str {
+        "your_optimizer"
+    }
+    
+    fn try_optimize(
+        &self,
+        plan: &LogicalPlan,
+        config: &dyn OptimizerConfig,
+    ) -> Result<Option<LogicalPlan>> {
+        // Implementation
+    }
+}
+```
+
+2. **Export from `lib.rs`:**
+
+```rust
+pub use your_module::YourOptimizer;
+```
+
+3. **Document usage in `GETTING_STARTED.md`**
+
+---
+
+## Testing Guidelines
 
 ### Unit Tests
 
-Write unit tests for all new functionality:
+Place unit tests in the same file as the code:
 
 ```rust
 #[cfg(test)]
@@ -168,113 +276,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_new_feature() {
-        // Arrange
-        let input = "test";
-        
-        // Act
-        let result = my_function(input);
-        
-        // Assert
-        assert_eq!(result, expected);
+    fn test_something() {
+        // Test code
     }
 }
 ```
 
 ### Integration Tests
 
-Add integration tests for end-to-end scenarios:
+Place in `tests/` directory:
 
 ```rust
-#[tokio::test]
-#[ignore]  // Requires ODBC connection
-async fn test_new_query_pattern() {
-    let connection_string = get_test_connection_string()
-        .expect("ABAP_ODBC_CONNECTION_STRING not set");
+#[cfg(test)]
+#[ignore] // Requires ODBC connection
+mod integration_tests {
+    use datafusion_abap_sql::*;
     
-    // Test implementation
+    #[tokio::test]
+    async fn test_query() {
+        // Setup connection
+        let config = AbapConnectionConfig::from_env().unwrap();
+        
+        // Run test
+        // ...
+    }
 }
 ```
 
 ### Test Coverage
 
-Aim for high test coverage:
-- Core logic: 80%+ coverage
-- Error paths: Include failure tests
-- Edge cases: Test boundary conditions
+Aim for:
+- 80%+ code coverage for new features
+- 100% coverage for critical paths (SQL generation, type mapping)
+- Integration tests for end-to-end scenarios
 
-## Submitting Changes
-
-### Pre-submission Checklist
-
-Before submitting a PR, ensure:
-
-- [ ] Code compiles without warnings: `cargo build`
-- [ ] All tests pass: `cargo test`
-- [ ] Code is formatted: `cargo fmt`
-- [ ] No clippy warnings: `cargo clippy -- -D warnings`
-- [ ] Documentation is updated
-- [ ] Examples work (if applicable)
-- [ ] CHANGELOG.md is updated (for significant changes)
-
-### Pull Request Process
-
-1. **Update your fork:**
-   ```bash
-   git fetch upstream
-   git rebase upstream/main
-   ```
-
-2. **Push your branch:**
-   ```bash
-   git push origin feature/your-feature
-   ```
-
-3. **Create Pull Request:**
-   - Go to GitHub and create a PR from your branch
-   - Fill out the PR template
-   - Link any related issues
-
-4. **Code Review:**
-   - Address reviewer feedback
-   - Push updates to your branch
-   - Request re-review when ready
-
-5. **Merge:**
-   - Maintainers will merge when approved
-   - Delete your branch after merge
-
-### PR Title Format
-
-Follow conventional commit format:
-```
-feat: add support for BLOB columns
-fix: resolve connection pool deadlock
-docs: improve federation examples
-```
-
-### PR Description Template
-
-```markdown
-## Description
-Brief description of changes
-
-## Motivation
-Why are these changes needed?
-
-## Changes
-- Bullet list of changes
-- Include breaking changes if any
-
-## Testing
-How have you tested these changes?
-
-## Checklist
-- [ ] Tests added/updated
-- [ ] Documentation updated
-- [ ] Examples updated (if applicable)
-- [ ] No breaking changes (or documented)
-```
+---
 
 ## Coding Standards
 
@@ -282,145 +318,151 @@ How have you tested these changes?
 
 Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/):
 
-1. **Naming:**
-   - Types: `PascalCase`
-   - Functions/methods: `snake_case`
-   - Constants: `SCREAMING_SNAKE_CASE`
+```rust
+// Good: Clear, idiomatic Rust
+pub fn create_connection(config: &ConnectionConfig) -> Result<Connection> {
+    Connection::try_new(config)
+}
 
-2. **Documentation:**
-   ```rust
-   /// Brief description
-   ///
-   /// Longer description with details.
-   ///
-   /// # Arguments
-   ///
-   /// * `param` - Description of parameter
-   ///
-   /// # Returns
-   ///
-   /// Description of return value
-   ///
-   /// # Errors
-   ///
-   /// When this function returns errors
-   ///
-   /// # Examples
-   ///
-   /// ```
-   /// let result = function(param);
-   /// ```
-   pub fn function(param: Type) -> Result<ReturnType> {
-       // Implementation
-   }
-   ```
-
-3. **Error Handling:**
-   - Use `Result` for recoverable errors
-   - Use descriptive error messages
-   - Include context in errors
-
-4. **Async Code:**
-   - Prefer `async fn` over manual `Future` impl
-   - Use `spawn_blocking` for blocking operations
-   - Document blocking behavior
-
-### Code Organization
-
-1. **Module Structure:**
-   - One module per file
-   - Public API in `lib.rs`
-   - Private helpers in separate modules
-
-2. **Imports:**
-   ```rust
-   // Standard library
-   use std::sync::Arc;
-   
-   // External crates
-   use datafusion::prelude::*;
-   
-   // Internal crate
-   use crate::error::Result;
-   ```
-
-3. **Visibility:**
-   - Only expose what's necessary
-   - Use `pub(crate)` for internal APIs
-   - Document public APIs thoroughly
-
-### Performance Guidelines
-
-1. **Avoid Allocations:**
-   - Use `&str` instead of `String` where possible
-   - Reuse buffers when feasible
-   - Use `Cow` for conditional ownership
-
-2. **Async Best Practices:**
-   - Don't block async runtime
-   - Use `spawn_blocking` for CPU-intensive work
-   - Minimize lock contention
-
-3. **Memory Efficiency:**
-   - Stream large datasets
-   - Use appropriate batch sizes
-   - Release resources promptly
-
-## Documentation
-
-### Code Documentation
-
-- Document all public APIs
-- Include examples where helpful
-- Explain non-obvious behavior
-- Document panics and errors
-
-### README Updates
-
-Update README for:
-- New features
-- API changes
-- Configuration options
-- Examples
-
-### Changelog
-
-Add entries to CHANGELOG.md for:
-- New features
-- Bug fixes
-- Breaking changes
-- Deprecations
-
-Format:
-```markdown
-## [Unreleased]
-
-### Added
-- New feature description (#PR)
-
-### Changed
-- Change description (#PR)
-
-### Fixed
-- Bug fix description (#PR)
+// Bad: Unclear, non-idiomatic
+pub fn makeConn(c: &Config) -> Option<Conn> {
+    Some(Conn::new(c))
+}
 ```
+
+### Error Handling
+
+Use the `Result` type with custom error types:
+
+```rust
+// Good: Descriptive error
+return Err(AbapError::sql_generation(
+    format!("Unsupported function: {}", func_name)
+));
+
+// Bad: Generic error
+return Err(anyhow!("Error"));
+```
+
+### Documentation
+
+Document all public APIs:
+
+```rust
+/// Creates a new ABAP connection with the given configuration.
+///
+/// # Arguments
+///
+/// * `config` - Connection configuration including ODBC string
+///
+/// # Returns
+///
+/// Returns a `Connection` instance on success.
+///
+/// # Errors
+///
+/// Returns `AbapError::Connection` if the connection fails.
+///
+/// # Example
+///
+/// ```rust
+/// let config = AbapConnectionConfig::new(connection_string);
+/// let conn = create_connection(&config)?;
+/// ```
+pub fn create_connection(config: &ConnectionConfig) -> Result<Connection> {
+    // Implementation
+}
+```
+
+### Performance
+
+- Use `&str` instead of `String` where possible
+- Avoid unnecessary allocations
+- Use `Arc` for shared immutable data
+- Profile before optimizing
+
+```rust
+// Good: Efficient
+pub fn process(&self, data: &[u8]) -> Result<Vec<u8>> {
+    // Process in-place where possible
+}
+
+// Bad: Unnecessary clones
+pub fn process(&self, data: Vec<u8>) -> Result<Vec<u8>> {
+    let copy = data.clone();
+    // ...
+}
+```
+
+---
+
+## Code Review Process
+
+### For Contributors
+
+1. Ensure all tests pass
+2. Run `cargo fmt` and `cargo clippy`
+3. Write clear commit messages
+4. Update documentation
+5. Keep PRs focused and reasonably sized
+
+### For Reviewers
+
+1. Check code quality and style
+2. Verify test coverage
+3. Test locally if possible
+4. Provide constructive feedback
+5. Approve when ready
+
+---
+
+## Release Process
+
+### Version Numbering
+
+We follow [Semantic Versioning](https://semver.org/):
+
+- **Major (x.0.0)**: Breaking changes
+- **Minor (0.x.0)**: New features, backwards compatible
+- **Patch (0.0.x)**: Bug fixes, backwards compatible
+
+### Creating a Release
+
+1. **Update version in `Cargo.toml`**
+2. **Update `CHANGELOG.md`**
+3. **Create git tag:**
+   ```bash
+   git tag -a v0.3.3 -m "Release v0.3.3"
+   git push origin v0.3.3
+   ```
+4. **GitHub Actions will:**
+   - Run tests
+   - Build release artifacts
+   - Publish to crates.io
+   - Create GitHub release
+
+---
 
 ## Getting Help
 
-- **Questions:** Open a discussion on GitHub
-- **Bugs:** File an issue with details
-- **Ideas:** Share in GitHub discussions
-- **Chat:** Join our community chat (if available)
+- **Questions:** Open a GitHub Discussion
+- **Bugs:** Open a GitHub Issue
+- **Security:** Email security@your-domain.com
+- **Features:** Open a GitHub Issue with `enhancement` label
+
+---
 
 ## License
 
 By contributing, you agree that your contributions will be licensed under the Apache License 2.0.
 
+---
+
 ## Recognition
 
 Contributors will be recognized in:
-- README.md contributors section
-- Release notes
+- `CONTRIBUTORS.md` file
+- GitHub release notes
 - Project documentation
 
-Thank you for contributing! 🎉
+Thank you for making DataFusion ABAP SQL better! 🚀
