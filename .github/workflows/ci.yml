@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
+      - name: Install ODBC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+      
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       
@@ -56,6 +61,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Install ODBC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+      
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -68,6 +79,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Install ODBC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+      
       - uses: dtolnay/rust-toolchain@stable
       
       - name: Check documentation
@@ -83,6 +100,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Install ODBC dependencies (Ubuntu)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+      
+      - name: Install ODBC dependencies (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          brew install unixodbc
+      
+      # Windows has ODBC built-in, no installation needed
+      
       - uses: dtolnay/rust-toolchain@stable
       
       - name: Build

@@ -70,12 +70,27 @@ tokio = { version = "1", features = ["full"] }
 
 ## Prerequisites
 
-1. **SAP HANA ODBC Driver**: Install the SAP HANA Client with ODBC support
+### System Requirements
+
+1. **ODBC Driver Manager**:
+   ```bash
+   # Ubuntu/Debian
+   sudo apt-get install unixodbc-dev unixodbc
+   
+   # macOS
+   brew install unixodbc
+   
+   # Windows: Built-in (no installation needed)
+   ```
+
+2. **SAP HANA ODBC Driver**: Install the SAP HANA Client with ODBC support
    - Download from SAP Support Portal
    - Configure ODBC data source or use connection string directly
+   - Driver name: `HDBODBC` (or `HDBODBC32` for 32-bit)
 
-2. **ABAP SQL Service**: Ensure your SAP S/4HANA system has ABAP SQL Services enabled
+3. **ABAP SQL Service**: Ensure your SAP S/4HANA system has ABAP SQL Services enabled
    - Service path example: `/sap/bc/sql/sql1/sap/<CDS_VIEW>`
+   - Requires SAP S/4HANA Cloud or On-Premise with ABAP SQL enabled
 
 ## Quick Start
 
