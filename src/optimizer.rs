@@ -1,5 +1,6 @@
 //! Query optimizer rules for pushing operations down to ABAP/SAP HANA
 
+use crate::schema::quote_identifier;
 use crate::sql::{expr_to_sql, SelectBuilder};
 use crate::table::AbapTableProvider;
 use datafusion::common::tree_node::Transformed;
@@ -355,6 +356,194 @@ fn create_pushed_aggregate_plan(
     // Convert DFSchema to Arrow Schema for the new provider
     // The schema is always the same as the aggregate's schema (HAVING doesn't change schema)
     let arrow_schema = Arc::new(aggregate.schema.as_arrow().clone());
+
+    // Create a new AbapTableProvider with the pushed SQL
+    let new_provider: Arc<dyn datafusion::catalog::TableProvider> =
+        Arc::new(AbapTableProvider::with_pushed_sql(
+            table_name_str.to_string(),
+            arrow_schema,
+            abap_provider.pool().clone(),
+            sql,
+        ));
+
+    // Convert TableProvider to TableSource
+    use datafusion::datasource::provider_as_source;
+    let new_source = provider_as_source(new_provider);
+
+    // Use LogicalPlanBuilder to create a proper TableScan
+    use datafusion::logical_expr::builder::LogicalPlanBuilder;
+    let new_plan = LogicalPlanBuilder::scan(table_name.clone(), new_source, None)?.build()?;
+
+    Ok(Some(new_plan))
+}
+
+/// Optimizer rule that pushes window functions down to ABAP tables
+///
+/// This rule detects patterns like:
+/// - Window(TableScan) -> Push window function to ABAP
+/// - Window(Filter(TableScan)) -> Push WHERE + window function to ABAP
+#[derive(Default, Debug)]
+pub struct PushWindowToAbap;
+
+impl PushWindowToAbap {
+    /// Create a new instance of the rule
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl OptimizerRule for PushWindowToAbap {
+    fn name(&self) -> &str {
+        "push_window_to_abap"
+    }
+
+    fn apply_order(&self) -> Option<ApplyOrder> {
+        // Run early in optimization, before other rules might transform the plan
+        Some(ApplyOrder::TopDown)
+    }
+
+    fn rewrite(
+        &self,
+        plan: LogicalPlan,
+        _config: &dyn OptimizerConfig,
+    ) -> DFResult<Transformed<LogicalPlan>> {
+        match &plan {
+            LogicalPlan::Window(window) => {
+                // Try to push this window function down to ABAP
+                match try_push_window_to_abap(window) {
+                    Ok(Some(new_plan)) => {
+                        tracing::debug!("PushWindowToAbap: Successfully pushed window to ABAP");
+                        Ok(Transformed::yes(new_plan))
+                    }
+                    Ok(None) => {
+                        tracing::debug!("PushWindowToAbap: Cannot push window to ABAP");
+                        Ok(Transformed::no(plan))
+                    }
+                    Err(e) => {
+                        tracing::warn!("PushWindowToAbap: Error trying to push: {}", e);
+                        Ok(Transformed::no(plan))
+                    }
+                }
+            }
+            _ => Ok(Transformed::no(plan)),
+        }
+    }
+}
+
+/// Try to push a window operation down to an ABAP table
+fn try_push_window_to_abap(
+    window: &datafusion::logical_expr::Window,
+) -> DFResult<Option<LogicalPlan>> {
+    // Check if all window expressions can be pushed down
+    for expr in &window.window_expr {
+        if !is_pushable_window_expr(expr) {
+            tracing::debug!("Cannot push window: window expr not pushable: {:?}", expr);
+            return Ok(None);
+        }
+    }
+
+    let input_plan = window.input.as_ref();
+
+    // Handle different input patterns
+    match input_plan {
+        LogicalPlan::TableScan(table_scan) => {
+            // Simple case: Window directly on TableScan
+            if !is_abap_table(table_scan) {
+                return Ok(None);
+            }
+
+            create_pushed_window_plan(window, table_scan, None)
+        }
+        LogicalPlan::Filter(filter) => {
+            // Window over Filter over TableScan
+            if let LogicalPlan::TableScan(table_scan) = filter.input.as_ref() {
+                if !is_abap_table(table_scan) {
+                    return Ok(None);
+                }
+
+                create_pushed_window_plan(window, table_scan, Some(filter))
+            } else {
+                Ok(None)
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Check if a window expression can be pushed down
+fn is_pushable_window_expr(expr: &Expr) -> bool {
+    match expr {
+        Expr::WindowFunction(_) => true,
+        Expr::Alias(alias) => is_pushable_window_expr(&alias.expr),
+        _ => false,
+    }
+}
+
+/// Create a plan with pushed-down window function
+fn create_pushed_window_plan(
+    window: &datafusion::logical_expr::Window,
+    table_scan: &datafusion::logical_expr::TableScan,
+    filter: Option<&Filter>,
+) -> DFResult<Option<LogicalPlan>> {
+    // Get the AbapTableProvider to access the connection pool
+    let provider = source_as_provider(&table_scan.source)?;
+    let abap_provider = (provider.as_ref() as &dyn Any)
+        .downcast_ref::<AbapTableProvider>()
+        .ok_or_else(|| {
+            datafusion::error::DataFusionError::Internal("Expected AbapTableProvider".to_string())
+        })?;
+
+    // Extract just the table name part (remove catalog/schema prefix)
+    let table_name = table_scan.table_name.clone();
+    let table_name_str = table_name.table();
+
+    // Build projection list (original columns + window functions)
+    let mut projections = Vec::new();
+
+    // Add all original columns from the input
+    for field in table_scan.source.schema().fields() {
+        projections.push(quote_identifier(field.name()));
+    }
+
+    // Add window function expressions
+    for window_expr in &window.window_expr {
+        match expr_to_sql(window_expr) {
+            Ok(sql) => {
+                projections.push(sql);
+            }
+            Err(e) => {
+                tracing::warn!("Failed to convert window expr to SQL: {}", e);
+                return Ok(None);
+            }
+        }
+    }
+
+    // Build filter SQL
+    let filter_sql = if let Some(filter_node) = filter {
+        match expr_to_sql(&filter_node.predicate) {
+            Ok(sql) => sql,
+            Err(e) => {
+                tracing::warn!("Failed to convert filter to SQL: {}", e);
+                return Ok(None);
+            }
+        }
+    } else {
+        String::new()
+    };
+
+    // Build SQL with window functions
+    let mut builder = SelectBuilder::new(table_name_str).project(projections);
+
+    if !filter_sql.is_empty() {
+        builder = builder.filter(filter_sql);
+    }
+
+    let sql = builder.build();
+
+    tracing::info!("Generated window function pushdown SQL: {}", sql);
+
+    // Convert DFSchema to Arrow Schema for the new provider
+    let arrow_schema = Arc::new(window.schema.as_arrow().clone());
 
     // Create a new AbapTableProvider with the pushed SQL
     let new_provider: Arc<dyn datafusion::catalog::TableProvider> =

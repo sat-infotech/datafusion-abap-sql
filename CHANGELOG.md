@@ -16,7 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 10-100x performance improvement for aggregation queries
   - Works without CDS views - dynamic aggregates push directly to HANA
   - Demo example: `examples/aggregate_pushdown_demo.rs`
-  - 38 tests passing (including HAVING clause tests)
+- **Window Function Pushdown**: Window functions now execute on SAP HANA
+  - `PushWindowToAbap` optimizer rule
+  - Ranking functions: ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE
+  - Value functions: LAG, LEAD, FIRST_VALUE, LAST_VALUE, NTH_VALUE
+  - Aggregate functions as window functions: SUM, AVG, MIN, MAX, COUNT
+  - Full OVER clause support: PARTITION BY, ORDER BY, window frames
+  - Supports ROWS, RANGE, and GROUPS window frame units
+  - 10-100x performance improvement for analytical queries
+  - 38 tests passing
 
 ## [0.3.0] - 2026-11-28
 

@@ -5,7 +5,8 @@ use crate::schema::quote_identifier;
 use arrow_schema::DataType;
 use datafusion::logical_expr::{BinaryExpr, Expr, Operator};
 use datafusion::scalar::ScalarValue;
-use datafusion_expr::expr::AggregateFunction;
+use datafusion_expr::expr::{AggregateFunction, WindowFunction};
+use datafusion_expr::{WindowFrame, WindowFrameBound, WindowFrameUnits};
 use std::fmt::Write;
 
 /// Translate DataFusion expressions to ABAP SQL WHERE clause
@@ -130,6 +131,11 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
         Expr::AggregateFunction(agg) => {
             // Generate SQL for aggregate functions
             aggregate_to_sql(agg)
+        }
+
+        Expr::WindowFunction(window) => {
+            // Generate SQL for window functions
+            window_to_sql(window)
         }
 
         Expr::Alias(alias) => {
@@ -374,6 +380,204 @@ fn aggregate_to_sql(agg: &AggregateFunction) -> Result<String> {
             "Aggregate function '{}' not supported for pushdown",
             func_name
         ))),
+    }
+}
+
+/// Convert window function to SQL
+fn window_to_sql(window: &WindowFunction) -> Result<String> {
+    let func_name = window.fun.name().to_uppercase();
+    let params = &window.params;
+
+    // Build function call
+    let mut sql = String::new();
+
+    // Handle different window function types
+    match func_name.as_str() {
+        // Ranking functions
+        "ROW_NUMBER" => {
+            sql.push_str("ROW_NUMBER()");
+        }
+        "RANK" => {
+            sql.push_str("RANK()");
+        }
+        "DENSE_RANK" => {
+            sql.push_str("DENSE_RANK()");
+        }
+        "PERCENT_RANK" => {
+            sql.push_str("PERCENT_RANK()");
+        }
+        "CUME_DIST" => {
+            sql.push_str("CUME_DIST()");
+        }
+        "NTILE" => {
+            if params.args.len() != 1 {
+                return Err(AbapError::sql_generation(
+                    "NTILE expects exactly 1 argument".to_string(),
+                ));
+            }
+            let arg_sql = expr_to_sql(&params.args[0])?;
+            write!(sql, "NTILE({})", arg_sql).unwrap();
+        }
+        // Value functions
+        "LAG" | "LEAD" => {
+            if params.args.is_empty() || params.args.len() > 3 {
+                return Err(AbapError::sql_generation(format!(
+                    "{} expects 1-3 arguments",
+                    func_name
+                )));
+            }
+            write!(sql, "{}(", func_name).unwrap();
+            for (i, arg) in params.args.iter().enumerate() {
+                if i > 0 {
+                    sql.push_str(", ");
+                }
+                sql.push_str(&expr_to_sql(arg)?);
+            }
+            sql.push(')');
+        }
+        "FIRST_VALUE" | "LAST_VALUE" => {
+            if params.args.len() != 1 {
+                return Err(AbapError::sql_generation(format!(
+                    "{} expects exactly 1 argument",
+                    func_name
+                )));
+            }
+            let arg_sql = expr_to_sql(&params.args[0])?;
+            write!(sql, "{}({})", func_name, arg_sql).unwrap();
+        }
+        "NTH_VALUE" => {
+            if params.args.len() != 2 {
+                return Err(AbapError::sql_generation(
+                    "NTH_VALUE expects exactly 2 arguments".to_string(),
+                ));
+            }
+            let arg1_sql = expr_to_sql(&params.args[0])?;
+            let arg2_sql = expr_to_sql(&params.args[1])?;
+            write!(sql, "NTH_VALUE({}, {})", arg1_sql, arg2_sql).unwrap();
+        }
+        // Aggregate functions used as window functions
+        "SUM" | "AVG" | "MIN" | "MAX" | "COUNT" => {
+            if params.args.is_empty() {
+                // COUNT(*)
+                if func_name == "COUNT" {
+                    sql.push_str("COUNT(*)");
+                } else {
+                    return Err(AbapError::sql_generation(format!(
+                        "{} requires arguments",
+                        func_name
+                    )));
+                }
+            } else if params.args.len() == 1 {
+                let arg_sql = expr_to_sql(&params.args[0])?;
+                if params.distinct {
+                    write!(sql, "{}(DISTINCT {})", func_name, arg_sql).unwrap();
+                } else {
+                    write!(sql, "{}({})", func_name, arg_sql).unwrap();
+                }
+            } else {
+                return Err(AbapError::sql_generation(format!(
+                    "{} expects 0 or 1 argument",
+                    func_name
+                )));
+            }
+        }
+        _ => {
+            return Err(AbapError::sql_generation(format!(
+                "Window function '{}' not supported for pushdown",
+                func_name
+            )));
+        }
+    }
+
+    // Add OVER clause
+    sql.push_str(" OVER (");
+
+    // Add PARTITION BY
+    if !params.partition_by.is_empty() {
+        sql.push_str("PARTITION BY ");
+        for (i, expr) in params.partition_by.iter().enumerate() {
+            if i > 0 {
+                sql.push_str(", ");
+            }
+            sql.push_str(&expr_to_sql(expr)?);
+        }
+    }
+
+    // Add ORDER BY
+    if !params.order_by.is_empty() {
+        if !params.partition_by.is_empty() {
+            sql.push(' ');
+        }
+        sql.push_str("ORDER BY ");
+        for (i, sort) in params.order_by.iter().enumerate() {
+            if i > 0 {
+                sql.push_str(", ");
+            }
+            sql.push_str(&expr_to_sql(&sort.expr)?);
+            if !sort.asc {
+                sql.push_str(" DESC");
+            }
+            if sort.nulls_first {
+                sql.push_str(" NULLS FIRST");
+            }
+        }
+    }
+
+    // Add window frame
+    if params.window_frame.units != WindowFrameUnits::Range
+        || params.window_frame.start_bound != WindowFrameBound::Preceding(ScalarValue::UInt64(None))
+        || params.window_frame.end_bound != WindowFrameBound::CurrentRow
+    {
+        // Only add frame clause if it's not the default
+        if !params.partition_by.is_empty() || !params.order_by.is_empty() {
+            sql.push(' ');
+        }
+        sql.push_str(&window_frame_to_sql(&params.window_frame)?);
+    }
+
+    sql.push(')');
+
+    Ok(sql)
+}
+
+/// Convert window frame to SQL
+fn window_frame_to_sql(frame: &WindowFrame) -> Result<String> {
+    let mut sql = String::new();
+
+    // Frame units (ROWS, RANGE, or GROUPS)
+    match frame.units {
+        WindowFrameUnits::Rows => sql.push_str("ROWS"),
+        WindowFrameUnits::Range => sql.push_str("RANGE"),
+        WindowFrameUnits::Groups => sql.push_str("GROUPS"),
+    }
+
+    sql.push_str(" BETWEEN ");
+
+    // Start bound
+    sql.push_str(&window_frame_bound_to_sql(&frame.start_bound)?);
+
+    sql.push_str(" AND ");
+
+    // End bound
+    sql.push_str(&window_frame_bound_to_sql(&frame.end_bound)?);
+
+    Ok(sql)
+}
+
+/// Convert window frame bound to SQL
+fn window_frame_bound_to_sql(bound: &WindowFrameBound) -> Result<String> {
+    match bound {
+        WindowFrameBound::CurrentRow => Ok("CURRENT ROW".to_string()),
+        WindowFrameBound::Preceding(value) => match value {
+            ScalarValue::UInt64(Some(n)) => Ok(format!("{} PRECEDING", n)),
+            ScalarValue::UInt64(None) => Ok("UNBOUNDED PRECEDING".to_string()),
+            _ => Ok("UNBOUNDED PRECEDING".to_string()),
+        },
+        WindowFrameBound::Following(value) => match value {
+            ScalarValue::UInt64(Some(n)) => Ok(format!("{} FOLLOWING", n)),
+            ScalarValue::UInt64(None) => Ok("UNBOUNDED FOLLOWING".to_string()),
+            _ => Ok("UNBOUNDED FOLLOWING".to_string()),
+        },
     }
 }
 

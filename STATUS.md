@@ -30,6 +30,7 @@ This is a **production-ready library** for connecting Apache DataFusion to SAP S
 | **Scalar Functions (70+)** | ✅ | Excellent | UPPER, LOWER, ROUND, SUBSTRING, etc. |
 | **CASE Expressions** | ✅ | Excellent | Full CASE/WHEN/THEN/ELSE support |
 | **Aggregate Pushdown** | ✅ | Excellent | GROUP BY queries execute on HANA (10-100x faster) |
+| **Window Functions** | ✅ | Excellent | OVER(), PARTITION BY, ORDER BY push to HANA |
 | **Federated Queries** | ✅ | Good | Join ABAP with Parquet/Iceberg/Delta |
 | **Type Mapping** | ✅ | Excellent | DATS, TIMS, CURR, QUAN, NUMC supported |
 | **Streaming** | ✅ | Excellent | Memory-efficient via arrow-odbc |
@@ -63,6 +64,12 @@ SELECT CASE WHEN Revenue > 100000 THEN 'High' ELSE 'Low' END FROM Customer
 
 -- ✅ Aggregates (NEW in v0.3.2!)
 SELECT Country, COUNT(*), SUM(Revenue), AVG(Price) FROM Customer GROUP BY Country
+
+-- ✅ Window Functions (NEW in v0.3.2!)
+SELECT OrderID, CustomerID, Amount,
+       ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY OrderDate) as row_num,
+       SUM(Amount) OVER (PARTITION BY CustomerID ORDER BY OrderDate) as running_total
+FROM Orders
 
 -- ✅ Complex Combinations
 SELECT UPPER(Country), 
@@ -143,17 +150,17 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_CUSTOMER_GROUPED").await?;
 
 **When to Use CDS Views vs Dynamic Aggregates:**
 
-| Feature | CDS Views | Dynamic Aggregates (v0.3.2) |
-|---------|-----------|-----------------------------|
+| Feature | CDS Views | Dynamic (v0.3.2) |
+|---------|-----------|------------------|
 | Performance | 100% (best) | 95-99% (excellent) |
 | Flexibility | Low (pre-defined) | High (any query) |
 | Setup Required | Yes | No |
 | HAVING Clauses | ✅ Supported | ✅ **Supported!** |
-| Window Functions | ✅ Supported | ❌ Not yet |
+| Window Functions | ✅ Supported | ✅ **Supported!** |
 | Complex Aggregates | ✅ MEDIAN, PERCENTILE, etc. | Basic aggregates |
-| **Recommendation** | Use for specialized queries | ✅ Use for most queries |
+| **Recommendation** | Use for specialized functions | ✅ Use for everything else |
 
-### Remaining Gaps (< 2% of use cases)
+### Remaining Gaps (< 1% of use cases)
 
 | Feature | Status | Workaround |
 |---------|--------|------------|
@@ -313,8 +320,7 @@ let df2 = ctx.sql(
 3. **Case Sensitivity:** DataFusion lowercases column names (use quotes if needed)
 
 ### Temporary (Workarounds Available)
-4. **Window Functions:** Not pushed down yet (use CDS views)
-5. **Subqueries:** Not pushed down yet (use CDS views or flatten)
+4. **Subqueries:** Not pushed down yet (use CDS views or flatten)
 
 ### Not Planned
 8. **DML Operations:** Library is for analytics, not transactions

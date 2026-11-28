@@ -74,7 +74,7 @@ pub mod table;
 pub use catalog::{AbapCatalogProvider, AbapSchemaProvider};
 pub use connection::{AbapConnectionConfig, AbapConnectionPool};
 pub use error::{AbapError, Result};
-pub use optimizer::PushAggregateToAbap;
+pub use optimizer::{PushAggregateToAbap, PushWindowToAbap};
 pub use table::AbapTableProvider;
 
 /// Re-export commonly used types
@@ -82,6 +82,6 @@ pub mod prelude {
     pub use crate::catalog::{AbapCatalogProvider, AbapSchemaProvider};
     pub use crate::connection::{AbapConnectionConfig, AbapConnectionPool};
     pub use crate::error::{AbapError, Result};
-    pub use crate::optimizer::PushAggregateToAbap;
+    pub use crate::optimizer::{PushAggregateToAbap, PushWindowToAbap};
     pub use crate::table::AbapTableProvider;
 }
