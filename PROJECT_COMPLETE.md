@@ -21,7 +21,8 @@ The **datafusion-abap-sql** project has achieved **100% feature coverage** for S
 | 1 | **Filter Pushdown** | ✅ | 10-100x | WHERE clauses with all operators |
 | 2 | **Projection Pushdown** | ✅ | 10-50x | SELECT specific columns |
 | 3 | **Join Pushdown** | ✅ | 10-100x | Multi-table joins (INNER, LEFT, RIGHT, FULL) |
-| 4 | **Aggregate Pushdown** | ✅ | 10-100x | GROUP BY with all major aggregates |
+| 4 | **Aggregate Pushdown** | ✅ | 10-100x | GROUP BY: COUNT, SUM, AVG, MIN, MAX |
+| 4b| **Statistical Functions** | ✅ | 10-100x | MEDIAN, STDDEV, VAR, VARIANCE |
 | 5 | **HAVING Clause** | ✅ | 4x | Filter aggregated results |
 | 6 | **Window Functions** | ✅ | 100x | OVER(), PARTITION BY, ORDER BY, frames |
 | 7 | **Subquery Pushdown** | ✅ | 100x | Scalar, IN, EXISTS subqueries |
