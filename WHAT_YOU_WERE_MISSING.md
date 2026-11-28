@@ -6,9 +6,10 @@
 
 **Root Cause:** Ubuntu CI runners don't have ODBC development libraries installed by default.
 
-**Solution:** ✅ FIXED in commit `f3a7aba`
+**Solution:** ✅ FIXED in commits `f3a7aba` and `e8eed51`
 - Added `unixodbc-dev` installation to all Ubuntu CI jobs
 - Added `unixodbc` installation to macOS builds
+- Removed non-existent `libodbc1` package reference
 - Documented ODBC prerequisites in README
 
 **Next CI run should pass!** 🎉
