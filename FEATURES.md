@@ -103,11 +103,11 @@ GROUP BY Country
 
 ---
 
-### 5. HAVING Clause ✅
-**Performance:** 4x faster  
-**Status:** Production Ready
+### 5. HAVING Clause ⚠️
+**Performance:** 4x faster (if supported)  
+**Status:** Version-Dependent - May not work in all ABAP SQL Services configurations
 
-Filter aggregated results on SAP HANA:
+Filter aggregated results on backend:
 
 ```sql
 SELECT Country, COUNT(*) as cnt, SUM(Revenue) as total

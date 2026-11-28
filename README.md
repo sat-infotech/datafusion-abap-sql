@@ -86,7 +86,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | **Filters** (WHERE) | ✅ | 10-300x |
 | **Projections** (SELECT cols) | ✅ | 10-50x |
 | **Joins** (INNER, LEFT, RIGHT, FULL) | ✅ | 10-100x |
-| **Aggregates** (GROUP BY, HAVING) | ✅ | 10-100x |
+| **Aggregates** (GROUP BY) | ✅ | 10-100x |
+| **HAVING Clause** | ⚠️ | 4x (if supported) |
 | **Window Functions** (OVER, PARTITION BY) | ✅ | 100x |
 | **Subqueries** (IN, EXISTS, Scalar) | ✅ | 100x |
 | **CTEs** (WITH clause) | ✅ | 100x |
@@ -96,7 +97,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ✅ COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
 
+⚠️ HAVING clause - Version-dependent, may not work in all ABAP SQL Services
+
 ❌ MEDIAN, STDDEV, VAR - Not part of ABAP SQL dialect (use CDS views)
+
+[See detailed limitations →](ABAP_SQL_LIMITATIONS.md)
 
 ### Supported Functions
 
