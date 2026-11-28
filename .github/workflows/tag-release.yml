@@ -1,0 +1,92 @@
+name: Create Release on Tag
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'  # Triggers on version tags like v0.3.0, v1.0.0, etc.
+
+permissions:
+  contents: write  # Required to create releases
+
+jobs:
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Fetch all history for changelog generation
+      
+      - name: Extract version from tag
+        id: get_version
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          VERSION=${TAG#v}
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Version: ${VERSION}"
+      
+      - name: Verify version matches Cargo.toml
+        run: |
+          TAG_VERSION="${{ steps.get_version.outputs.version }}"
+          CARGO_VERSION=$(grep "^version" Cargo.toml | head -1 | awk '{print $3}' | tr -d '"')
+          
+          echo "Git tag version: ${TAG_VERSION}"
+          echo "Cargo.toml version: ${CARGO_VERSION}"
+          
+          if [ "$TAG_VERSION" != "$CARGO_VERSION" ]; then
+            echo "❌ Error: Version mismatch!"
+            echo "Git tag is v${TAG_VERSION} but Cargo.toml has ${CARGO_VERSION}"
+            exit 1
+          fi
+          
+          echo "✅ Versions match!"
+      
+      - name: Extract changelog for this version
+        id: changelog
+        run: |
+          VERSION="${{ steps.get_version.outputs.version }}"
+          
+          # Try to extract changelog section for this version
+          if [ -f CHANGELOG.md ]; then
+            # Extract content between version headers
+            CHANGELOG=$(awk "/^## \[${VERSION}\]/{flag=1; next} /^## \[/{flag=0} flag" CHANGELOG.md)
+            
+            if [ -z "$CHANGELOG" ]; then
+              # Fallback: try without brackets
+              CHANGELOG=$(awk "/^## ${VERSION}/{flag=1; next} /^## /{flag=0} flag" CHANGELOG.md)
+            fi
+            
+            if [ -z "$CHANGELOG" ]; then
+              echo "⚠️ No changelog entry found for version ${VERSION}"
+              CHANGELOG="Release version ${VERSION}"
+            fi
+          else
+            echo "⚠️ CHANGELOG.md not found"
+            CHANGELOG="Release version ${VERSION}"
+          fi
+          
+          # Save to file (GitHub actions doesn't handle multiline well in env vars)
+          echo "${CHANGELOG}" > /tmp/release_notes.md
+          echo "changelog_file=/tmp/release_notes.md" >> $GITHUB_OUTPUT
+      
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.get_version.outputs.tag }}
+          name: ${{ steps.get_version.outputs.tag }} - DataFusion ABAP SQL
+          body_path: ${{ steps.changelog.outputs.changelog_file }}
+          draft: false
+          prerelease: ${{ contains(steps.get_version.outputs.version, '-') }}
+          generate_release_notes: true  # Auto-generate from commits as fallback
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Release created notification
+        run: |
+          echo "🎉 GitHub Release created successfully!"
+          echo "Tag: ${{ steps.get_version.outputs.tag }}"
+          echo "URL: https://github.com/${{ github.repository }}/releases/tag/${{ steps.get_version.outputs.tag }}"
+          echo ""
+          echo "⏳ The 'Release' workflow will now automatically publish to crates.io"
+          echo "Watch progress at: https://github.com/${{ github.repository }}/actions"
