@@ -43,13 +43,13 @@
 //!     let config = AbapConnectionConfig::new("...".to_string());
 //!     let catalog = AbapCatalogProvider::try_new(config).await?;
 //!
-//!     let mut ctx = SessionContext::new();
+//!     let ctx = SessionContext::new();
 //!
 //!     // Enable aggregate pushdown optimization
 //!     ctx.add_optimizer_rule(Arc::new(PushAggregateToAbap::new()));
 //!     ctx.register_catalog("abap", Arc::new(catalog));
 //!
-//!     // This GROUP BY will be executed on SAP HANA, not locally
+//!     // This GROUP BY will be executed on SAP HANA, not locally!
 //!     let df = ctx.sql(
 //!         "SELECT Country, COUNT(*), SUM(Revenue)
 //!          FROM abap.default.ZI_CUSTOMER

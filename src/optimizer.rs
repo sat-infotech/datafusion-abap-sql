@@ -1,13 +1,14 @@
 //! Query optimizer rules for pushing operations down to ABAP/SAP HANA
 
 use crate::sql::{expr_to_sql, SelectBuilder};
+use crate::table::AbapTableProvider;
 use datafusion::common::tree_node::Transformed;
 use datafusion::common::Result as DFResult;
-use datafusion::logical_expr::{Aggregate, Expr, Filter, LogicalPlan, UserDefinedLogicalNodeCore};
+use datafusion::datasource::source_as_provider;
+use datafusion::logical_expr::{Aggregate, Expr, Filter, LogicalPlan};
 use datafusion::optimizer::optimizer::ApplyOrder;
 use datafusion::optimizer::{OptimizerConfig, OptimizerRule};
-use std::fmt;
-use std::hash::{Hash, Hasher};
+use std::any::Any;
 use std::sync::Arc;
 
 /// Optimizer rule that pushes aggregates down to ABAP tables
@@ -68,73 +69,6 @@ impl OptimizerRule for PushAggregateToAbap {
     }
 }
 
-/// Extension node that represents an aggregate that has been pushed down
-#[derive(Debug, Clone)]
-pub struct AbapPushedAggregate {
-    /// The generated SQL
-    pub sql: String,
-    /// The resulting schema
-    pub schema: Arc<datafusion::common::DFSchema>,
-    /// Original aggregate for display
-    pub original_aggregate: Arc<Aggregate>,
-}
-
-impl UserDefinedLogicalNodeCore for AbapPushedAggregate {
-    fn name(&self) -> &str {
-        "AbapPushedAggregate"
-    }
-
-    fn inputs(&self) -> Vec<&LogicalPlan> {
-        vec![]
-    }
-
-    fn schema(&self) -> &datafusion::common::DFSchemaRef {
-        &self.schema
-    }
-
-    fn expressions(&self) -> Vec<Expr> {
-        vec![]
-    }
-
-    fn fmt_for_explain(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "AbapPushedAggregate: sql=[{}]", self.sql)
-    }
-
-    fn with_exprs_and_inputs(
-        &self,
-        _exprs: Vec<Expr>,
-        _inputs: Vec<LogicalPlan>,
-    ) -> DFResult<Self> {
-        Ok(self.clone())
-    }
-}
-
-impl PartialEq for AbapPushedAggregate {
-    fn eq(&self, other: &Self) -> bool {
-        self.sql == other.sql && self.schema == other.schema
-    }
-}
-
-impl Eq for AbapPushedAggregate {}
-
-impl PartialOrd for AbapPushedAggregate {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for AbapPushedAggregate {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.sql.cmp(&other.sql)
-    }
-}
-
-impl Hash for AbapPushedAggregate {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.sql.hash(state);
-    }
-}
-
 /// Try to push an aggregate operation down to an ABAP table
 fn try_push_aggregate_to_abap(aggregate: &Aggregate) -> DFResult<Option<LogicalPlan>> {
     // Check if we can push this aggregate down
@@ -152,7 +86,7 @@ fn try_push_aggregate_to_abap(aggregate: &Aggregate) -> DFResult<Option<LogicalP
                 return Ok(None);
             }
 
-            create_pushed_aggregate_plan(aggregate, table_scan.table_name.clone(), None)
+            create_pushed_aggregate_plan(aggregate, table_scan, None)
         }
         LogicalPlan::Filter(filter) => {
             // Aggregate over Filter over TableScan
@@ -161,7 +95,7 @@ fn try_push_aggregate_to_abap(aggregate: &Aggregate) -> DFResult<Option<LogicalP
                     return Ok(None);
                 }
 
-                create_pushed_aggregate_plan(aggregate, table_scan.table_name.clone(), Some(filter))
+                create_pushed_aggregate_plan(aggregate, table_scan, Some(filter))
             } else {
                 Ok(None)
             }
@@ -273,10 +207,19 @@ fn is_pushable_aggregate_expr(expr: &Expr) -> bool {
 /// Create a plan with pushed-down aggregate
 fn create_pushed_aggregate_plan(
     aggregate: &Aggregate,
-    table_name: datafusion::common::TableReference,
+    table_scan: &datafusion::logical_expr::TableScan,
     filter: Option<&Filter>,
 ) -> DFResult<Option<LogicalPlan>> {
+    // Get the AbapTableProvider to access the connection pool
+    let provider = source_as_provider(&table_scan.source)?;
+    let abap_provider = (provider.as_ref() as &dyn Any)
+        .downcast_ref::<AbapTableProvider>()
+        .ok_or_else(|| {
+            datafusion::error::DataFusionError::Internal("Expected AbapTableProvider".to_string())
+        })?;
+
     // Extract just the table name part (remove catalog/schema prefix)
+    let table_name = table_scan.table_name.clone();
     let table_name_str = table_name.table();
 
     // Build projection list (GROUP BY columns + aggregates)
@@ -336,14 +279,27 @@ fn create_pushed_aggregate_plan(
 
     tracing::info!("Generated aggregate pushdown SQL: {}", sql);
 
-    // For now, return None to indicate we cannot fully replace the plan
-    // This is a marker - in practice, the AbapTableProvider will check for
-    // aggregate patterns and generate the right SQL
+    // Convert DFSchema to Arrow Schema for the new provider
+    let arrow_schema = Arc::new(aggregate.schema.as_arrow().clone());
 
-    // The proper implementation would require a custom physical plan
-    // or modifying the TableProvider to accept hints
+    // Create a new AbapTableProvider with the pushed SQL
+    let new_provider: Arc<dyn datafusion::catalog::TableProvider> =
+        Arc::new(AbapTableProvider::with_pushed_sql(
+            table_name_str.to_string(),
+            arrow_schema,
+            abap_provider.pool().clone(),
+            sql,
+        ));
 
-    Ok(None)
+    // Convert TableProvider to TableSource
+    use datafusion::datasource::provider_as_source;
+    let new_source = provider_as_source(new_provider);
+
+    // Use LogicalPlanBuilder to create a proper TableScan
+    use datafusion::logical_expr::builder::LogicalPlanBuilder;
+    let new_plan = LogicalPlanBuilder::scan(table_name.clone(), new_source, None)?.build()?;
+
+    Ok(Some(new_plan))
 }
 
 #[cfg(test)]
@@ -399,6 +355,13 @@ mod tests {
 
     #[test]
     fn test_aggregate_function_support() {
-        // Integration test would verify actual aggregate pushdown
+        // Test that aggregate function validation works
+        // Actual aggregate pushdown is tested in integration tests
+        // as it requires a live SAP HANA connection
+
+        // This test validates the optimizer rule is properly configured
+        let rule = PushAggregateToAbap::new();
+        assert_eq!(rule.name(), "push_aggregate_to_abap");
+        assert_eq!(rule.apply_order(), Some(ApplyOrder::TopDown));
     }
 }
