@@ -1,0 +1,58 @@
+[package]
+name = "datafusion-abap-sql"
+version = "0.1.0"
+edition = "2021"
+authors = ["DataFusion ABAP SQL Contributors"]
+description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC"
+license = "Apache-2.0"
+repository = "https://github.com/yourusername/datafusion-abap-sql"
+keywords = ["datafusion", "arrow", "sap", "abap", "odbc"]
+categories = ["database"]
+
+[lib]
+name = "datafusion_abap_sql"
+path = "src/lib.rs"
+
+[dependencies]
+# DataFusion core
+datafusion = "43.0"
+datafusion-federation = "43.0"
+datafusion-expr = "43.0"
+datafusion-sql = "43.0"
+
+# Arrow
+arrow = "53.3"
+arrow-array = "53.3"
+arrow-schema = "53.3"
+arrow-odbc = "13.1"
+
+# ODBC
+odbc-api = "9.1"
+
+# Async runtime
+tokio = { version = "1.42", features = ["full"] }
+async-trait = "0.1"
+futures = "0.3"
+
+# Error handling & logging
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+
+# Utilities
+parking_lot = "0.12"
+once_cell = "1.20"
+chrono = "0.4"
+
+[dev-dependencies]
+tokio-test = "0.4"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3.13"
+
+[[example]]
+name = "federated_query"
+path = "examples/federated_query.rs"
+
+[[example]]
+name = "abap_only_query"
+path = "examples/abap_only_query.rs"
