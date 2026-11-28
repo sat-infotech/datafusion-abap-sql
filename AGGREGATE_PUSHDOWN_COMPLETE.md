@@ -80,6 +80,12 @@ Ok(Some(new_plan))
 - ✅ `APPROX_COUNT_DISTINCT(column)`
 - ✅ `APPROX_DISTINCT(column)`
 
+### HAVING Clause Support ⭐ NEW!
+- ✅ Simple conditions: `HAVING COUNT(*) > 10`
+- ✅ Multiple conditions: `HAVING COUNT(*) > 10 AND SUM(Revenue) > 1000`
+- ✅ Complex expressions: `HAVING AVG(Price) BETWEEN 100 AND 500`
+- ✅ Works with WHERE: Combines WHERE + GROUP BY + HAVING pushdown
+
 ### GROUP BY Patterns
 - ✅ Single column: `GROUP BY Country`
 - ✅ Multiple columns: `GROUP BY Country, Region`
@@ -96,17 +102,24 @@ SELECT Country, COUNT(*), SUM(Revenue), AVG(Price)
 FROM Customer 
 GROUP BY Country
 
--- With filters (combines WHERE + GROUP BY pushdown)
+-- With WHERE filters (combines WHERE + GROUP BY pushdown)
 SELECT Country, COUNT(*) 
 FROM Customer 
 WHERE Status = 'ACTIVE' 
 GROUP BY Country
 
--- Complex grouping
-SELECT Country, Region, Status, COUNT(*), SUM(Revenue)
+-- With HAVING clause ⭐ NEW!
+SELECT Country, COUNT(*) as cnt
 FROM Customer
-WHERE CreatedDate > '2024-01-01'
-GROUP BY Country, Region, Status
+GROUP BY Country
+HAVING COUNT(*) > 10
+
+-- Complex: WHERE + GROUP BY + HAVING ⭐ NEW!
+SELECT Country, Region, COUNT(*), SUM(Revenue)
+FROM Customer
+WHERE Status = 'ACTIVE' AND CreatedDate > '2024-01-01'
+GROUP BY Country, Region
+HAVING COUNT(*) > 5 AND SUM(Revenue) > 1000000
 ```
 
 ## Usage

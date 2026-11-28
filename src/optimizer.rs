@@ -45,9 +45,36 @@ impl OptimizerRule for PushAggregateToAbap {
         _config: &dyn OptimizerConfig,
     ) -> DFResult<Transformed<LogicalPlan>> {
         match &plan {
+            // Pattern 1: Filter → Aggregate (HAVING clause)
+            LogicalPlan::Filter(having_filter) => {
+                if let LogicalPlan::Aggregate(aggregate) = having_filter.input.as_ref() {
+                    // Try to push aggregate with HAVING clause
+                    match try_push_aggregate_with_having(aggregate, having_filter) {
+                        Ok(Some(new_plan)) => {
+                            tracing::debug!(
+                                "PushAggregateToAbap: Successfully pushed aggregate with HAVING to ABAP"
+                            );
+                            return Ok(Transformed::yes(new_plan));
+                        }
+                        Ok(None) => {
+                            tracing::debug!(
+                                "PushAggregateToAbap: Cannot push aggregate with HAVING"
+                            );
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                "PushAggregateToAbap: Error trying to push with HAVING: {}",
+                                e
+                            );
+                        }
+                    }
+                }
+                Ok(Transformed::no(plan))
+            }
+            // Pattern 2: Aggregate without HAVING
             LogicalPlan::Aggregate(aggregate) => {
                 // Try to push this aggregate down to ABAP
-                match try_push_aggregate_to_abap(aggregate) {
+                match try_push_aggregate_to_abap(aggregate, None) {
                     Ok(Some(new_plan)) => {
                         tracing::debug!(
                             "PushAggregateToAbap: Successfully pushed aggregate to ABAP"
@@ -69,8 +96,31 @@ impl OptimizerRule for PushAggregateToAbap {
     }
 }
 
+/// Try to push an aggregate with HAVING clause down to an ABAP table
+fn try_push_aggregate_with_having(
+    aggregate: &Aggregate,
+    having_filter: &Filter,
+) -> DFResult<Option<LogicalPlan>> {
+    // Check if we can push this aggregate down
+    if !can_push_aggregate(aggregate) {
+        return Ok(None);
+    }
+
+    // Check if HAVING expression is pushable
+    if !is_pushable_expr(&having_filter.predicate) {
+        tracing::debug!("Cannot push aggregate: HAVING expr not pushable");
+        return Ok(None);
+    }
+
+    // Delegate to the main function with the HAVING filter
+    try_push_aggregate_to_abap(aggregate, Some(having_filter))
+}
+
 /// Try to push an aggregate operation down to an ABAP table
-fn try_push_aggregate_to_abap(aggregate: &Aggregate) -> DFResult<Option<LogicalPlan>> {
+fn try_push_aggregate_to_abap(
+    aggregate: &Aggregate,
+    having_filter: Option<&Filter>,
+) -> DFResult<Option<LogicalPlan>> {
     // Check if we can push this aggregate down
     if !can_push_aggregate(aggregate) {
         return Ok(None);
@@ -86,16 +136,21 @@ fn try_push_aggregate_to_abap(aggregate: &Aggregate) -> DFResult<Option<LogicalP
                 return Ok(None);
             }
 
-            create_pushed_aggregate_plan(aggregate, table_scan, None)
+            create_pushed_aggregate_plan(aggregate, table_scan, None, having_filter)
         }
-        LogicalPlan::Filter(filter) => {
-            // Aggregate over Filter over TableScan
-            if let LogicalPlan::TableScan(table_scan) = filter.input.as_ref() {
+        LogicalPlan::Filter(where_filter) => {
+            // Aggregate over Filter over TableScan (WHERE clause)
+            if let LogicalPlan::TableScan(table_scan) = where_filter.input.as_ref() {
                 if !is_abap_table(table_scan) {
                     return Ok(None);
                 }
 
-                create_pushed_aggregate_plan(aggregate, table_scan, Some(filter))
+                create_pushed_aggregate_plan(
+                    aggregate,
+                    table_scan,
+                    Some(where_filter),
+                    having_filter,
+                )
             } else {
                 Ok(None)
             }
@@ -208,7 +263,8 @@ fn is_pushable_aggregate_expr(expr: &Expr) -> bool {
 fn create_pushed_aggregate_plan(
     aggregate: &Aggregate,
     table_scan: &datafusion::logical_expr::TableScan,
-    filter: Option<&Filter>,
+    where_filter: Option<&Filter>,
+    having_filter: Option<&Filter>,
 ) -> DFResult<Option<LogicalPlan>> {
     // Get the AbapTableProvider to access the connection pool
     let provider = source_as_provider(&table_scan.source)?;
@@ -253,12 +309,12 @@ fn create_pushed_aggregate_plan(
         }
     }
 
-    // Build filter SQL
-    let filter_sql = if let Some(filter_node) = filter {
+    // Build WHERE filter SQL
+    let where_sql = if let Some(filter_node) = where_filter {
         match expr_to_sql(&filter_node.predicate) {
             Ok(sql) => sql,
             Err(e) => {
-                tracing::warn!("Failed to convert filter to SQL: {}", e);
+                tracing::warn!("Failed to convert WHERE filter to SQL: {}", e);
                 return Ok(None);
             }
         }
@@ -266,13 +322,30 @@ fn create_pushed_aggregate_plan(
         String::new()
     };
 
-    // Build SQL with GROUP BY
+    // Build HAVING filter SQL
+    let having_sql = if let Some(filter_node) = having_filter {
+        match expr_to_sql(&filter_node.predicate) {
+            Ok(sql) => sql,
+            Err(e) => {
+                tracing::warn!("Failed to convert HAVING filter to SQL: {}", e);
+                return Ok(None);
+            }
+        }
+    } else {
+        String::new()
+    };
+
+    // Build SQL with GROUP BY and optional HAVING
     let mut builder = SelectBuilder::new(table_name_str)
         .project(projections)
         .group_by(group_by_cols);
 
-    if !filter_sql.is_empty() {
-        builder = builder.filter(filter_sql);
+    if !where_sql.is_empty() {
+        builder = builder.filter(where_sql);
+    }
+
+    if !having_sql.is_empty() {
+        builder = builder.having(having_sql);
     }
 
     let sql = builder.build();
@@ -280,6 +353,7 @@ fn create_pushed_aggregate_plan(
     tracing::info!("Generated aggregate pushdown SQL: {}", sql);
 
     // Convert DFSchema to Arrow Schema for the new provider
+    // The schema is always the same as the aggregate's schema (HAVING doesn't change schema)
     let arrow_schema = Arc::new(aggregate.schema.as_arrow().clone());
 
     // Create a new AbapTableProvider with the pushed SQL

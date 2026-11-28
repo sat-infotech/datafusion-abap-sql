@@ -403,6 +403,7 @@ pub struct SelectBuilder {
     projections: Vec<String>,
     filters: Vec<String>,
     group_by: Vec<String>,
+    having: Vec<String>,
     limit: Option<usize>,
 }
 
@@ -414,6 +415,7 @@ impl SelectBuilder {
             projections: vec![],
             filters: vec![],
             group_by: vec![],
+            having: vec![],
             limit: None,
         }
     }
@@ -433,6 +435,12 @@ impl SelectBuilder {
     /// Add GROUP BY columns
     pub fn group_by(mut self, columns: Vec<String>) -> Self {
         self.group_by = columns;
+        self
+    }
+
+    /// Add a HAVING expression
+    pub fn having(mut self, having_sql: String) -> Self {
+        self.having.push(having_sql);
         self
     }
 
@@ -467,6 +475,11 @@ impl SelectBuilder {
             write!(sql, " GROUP BY {}", self.group_by.join(", ")).unwrap();
         }
 
+        // HAVING clause
+        if !self.having.is_empty() {
+            write!(sql, " HAVING {}", self.having.join(" AND ")).unwrap();
+        }
+
         // LIMIT clause (using SAP HANA syntax)
         if let Some(limit) = self.limit {
             write!(sql, " LIMIT {}", limit).unwrap();
@@ -493,6 +506,58 @@ mod tests {
         assert!(sql.contains("FROM CUSTOMERS"));
         assert!(sql.contains("WHERE COUNTRY = 'US'"));
         assert!(sql.contains("LIMIT 100"));
+    }
+
+    #[test]
+    fn test_select_builder_with_having() {
+        let sql = SelectBuilder::new("SALES")
+            .project(vec!["Country".to_string(), "COUNT(*) as cnt".to_string()])
+            .group_by(vec!["Country".to_string()])
+            .having("COUNT(*) > 10".to_string())
+            .build();
+
+        assert!(sql.contains("SELECT Country, COUNT(*) as cnt"));
+        assert!(sql.contains("FROM"));
+        assert!(sql.contains("GROUP BY Country"));
+        assert!(sql.contains("HAVING COUNT(*) > 10"));
+
+        // Verify correct order: GROUP BY before HAVING
+        let group_by_pos = sql.find("GROUP BY").unwrap();
+        let having_pos = sql.find("HAVING").unwrap();
+        assert!(
+            group_by_pos < having_pos,
+            "GROUP BY should come before HAVING"
+        );
+    }
+
+    #[test]
+    fn test_select_builder_with_where_and_having() {
+        let sql = SelectBuilder::new("ORDERS")
+            .project(vec![
+                "Status".to_string(),
+                "SUM(Amount) as total".to_string(),
+            ])
+            .filter("CreatedDate > '2024-01-01'".to_string())
+            .group_by(vec!["Status".to_string()])
+            .having("SUM(Amount) > 1000".to_string())
+            .build();
+
+        assert!(sql.contains("WHERE CreatedDate > '2024-01-01'"));
+        assert!(sql.contains("GROUP BY Status"));
+        assert!(sql.contains("HAVING SUM(Amount) > 1000"));
+
+        // Verify correct order: WHERE, then GROUP BY, then HAVING
+        let where_pos = sql.find("WHERE").unwrap();
+        let group_by_pos = sql.find("GROUP BY").unwrap();
+        let having_pos = sql.find("HAVING").unwrap();
+        assert!(
+            where_pos < group_by_pos,
+            "WHERE should come before GROUP BY"
+        );
+        assert!(
+            group_by_pos < having_pos,
+            "GROUP BY should come before HAVING"
+        );
     }
 
     #[test]

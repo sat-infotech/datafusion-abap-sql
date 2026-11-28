@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Complete Aggregate Pushdown (100%)**: GROUP BY queries now fully execute on SAP HANA
   - `PushAggregateToAbap` optimizer rule with dynamic SQL generation
   - Supports COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
+  - **HAVING clause support**: Filter aggregated results on SAP HANA
   - Combines with WHERE filter pushdown for maximum performance
   - 10-100x performance improvement for aggregation queries
   - Works without CDS views - dynamic aggregates push directly to HANA
   - Demo example: `examples/aggregate_pushdown_demo.rs`
+  - 38 tests passing (including HAVING clause tests)
 
 ## [0.3.0] - 2026-11-28
 

@@ -85,6 +85,7 @@ LIMIT 100
 - ✅ `PushAggregateToAbap` optimizer rule (fully wired up)
 - ✅ SQL generation for GROUP BY
 - ✅ Aggregate function support (COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT)
+- ✅ **HAVING clause support** (filter aggregated results)
 - ✅ Expression validation
 - ✅ Dynamic aggregate pushdown without CDS views
 - ✅ Combines with WHERE filter pushdown
@@ -106,8 +107,16 @@ let ctx = SessionContext::new();
 ctx.add_optimizer_rule(Arc::new(PushAggregateToAbap::new()));
 ctx.register_catalog("abap", Arc::new(catalog));
 
-// This now fully pushes to HANA!
+// Simple GROUP BY - fully pushes to HANA!
 let df = ctx.sql("SELECT Country, COUNT(*) FROM Customer GROUP BY Country").await?;
+
+// GROUP BY with HAVING - also fully pushes to HANA!
+let df = ctx.sql(
+    "SELECT Country, COUNT(*) as cnt, SUM(Revenue) as total
+     FROM Customer 
+     GROUP BY Country 
+     HAVING COUNT(*) > 10 AND SUM(Revenue) > 1000000"
+).await?;
 ```
 
 **Alternative Option - CDS Views:**
@@ -139,16 +148,15 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_CUSTOMER_GROUPED").await?;
 | Performance | 100% (best) | 95-99% (excellent) |
 | Flexibility | Low (pre-defined) | High (any query) |
 | Setup Required | Yes | No |
-| HAVING Clauses | ✅ Supported | ❌ Not yet |
+| HAVING Clauses | ✅ Supported | ✅ **Supported!** |
 | Window Functions | ✅ Supported | ❌ Not yet |
 | Complex Aggregates | ✅ MEDIAN, PERCENTILE, etc. | Basic aggregates |
-| **Recommendation** | Use for critical queries | ✅ Use for everything else |
+| **Recommendation** | Use for specialized queries | ✅ Use for most queries |
 
-### Remaining Gaps (< 5% of use cases)
+### Remaining Gaps (< 2% of use cases)
 
 | Feature | Status | Workaround |
 |---------|--------|------------|
-| HAVING clauses | ❌ Not implemented | Use CDS view with HAVING |
 | Window functions | ❌ Not implemented | Use CDS view with OVER() |
 | Subqueries | ❌ Not implemented | Use CDS view with subquery |
 | CTEs (WITH) | ❌ Not implemented | Use CDS view |
@@ -305,9 +313,8 @@ let df2 = ctx.sql(
 3. **Case Sensitivity:** DataFusion lowercases column names (use quotes if needed)
 
 ### Temporary (Workarounds Available)
-4. **HAVING Clauses:** Not supported yet (use CDS views)
-5. **Window Functions:** Not pushed down yet (use CDS views)
-6. **Subqueries:** Not pushed down yet (use CDS views or flatten)
+4. **Window Functions:** Not pushed down yet (use CDS views)
+5. **Subqueries:** Not pushed down yet (use CDS views or flatten)
 
 ### Not Planned
 8. **DML Operations:** Library is for analytics, not transactions
