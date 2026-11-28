@@ -15,19 +15,23 @@ path = "src/lib.rs"
 
 [dependencies]
 # DataFusion core
-datafusion = "43.0"
-datafusion-federation = "43.0"
-datafusion-expr = "43.0"
-datafusion-sql = "43.0"
+datafusion = "43"
+datafusion-federation = { version = "0.6", optional = true }
+datafusion-expr = "43"
+datafusion-sql = "43"
 
-# Arrow
-arrow = "53.3"
-arrow-array = "53.3"
-arrow-schema = "53.3"
-arrow-odbc = "14.0"
+# Arrow (using version 53)
+arrow = "53"
+arrow-array = "53"
+arrow-schema = "53"
+arrow-odbc = "14"
 
 # ODBC
-odbc-api = "10.0"
+odbc-api = "10"
+
+[features]
+default = ["federation"]
+federation = ["datafusion-federation"]
 
 # Async runtime
 tokio = { version = "1.42", features = ["full"] }

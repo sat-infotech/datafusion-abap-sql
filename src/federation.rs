@@ -1,4 +1,8 @@
 //! Federation support for multi-table ABAP SQL queries
+//!
+//! This module requires the `federation` feature to be enabled.
+
+#![cfg(feature = "federation")]
 
 use crate::connection::AbapConnectionPool;
 use crate::error::{AbapError, Result};
@@ -9,9 +13,8 @@ use arrow::datatypes::SchemaRef;
 use async_trait::async_trait;
 use datafusion::datasource::TableProvider;
 use datafusion::logical_expr::TableProviderFilterPushDown;
-use datafusion_federation::sql::{SQLExecutor, SQLTableSource};
-use datafusion_federation::FederatedTableProviderAdaptor;
-use datafusion_federation::FederationProvider;
+use datafusion_federation::sql::SQLTableSource;
+use datafusion_federation::{FederatedTableProviderAdaptor, FederationProvider, SQLExecutor};
 use std::any::Any;
 use std::collections::HashMap;
 use std::fmt;

@@ -2,7 +2,10 @@
 
 use crate::connection::AbapConnectionPool;
 use crate::error::{AbapError, Result};
+#[cfg(feature = "federation")]
 use crate::federation::create_federated_table;
+#[cfg(not(feature = "federation"))]
+use crate::table::AbapTableProvider;
 use async_trait::async_trait;
 use datafusion::catalog::schema::SchemaProvider;
 use datafusion::catalog::{CatalogProvider, CatalogProviderList};
@@ -146,9 +149,18 @@ impl SchemaProvider for AbapSchemaProvider {
             }
         }
 
-        // Try to create table on-demand with federation support
+        // Try to create table on-demand
         tracing::debug!("Loading ABAP table on-demand: {}", name);
-        match create_federated_table(name.to_string(), self.pool.clone()).await {
+
+        #[cfg(feature = "federation")]
+        let result = create_federated_table(name.to_string(), self.pool.clone()).await;
+
+        #[cfg(not(feature = "federation"))]
+        let result = AbapTableProvider::try_new(name.to_string(), self.pool.clone())
+            .await
+            .map(|p| Arc::new(p) as Arc<dyn TableProvider>);
+
+        match result {
             Ok(table) => {
                 self.tables.write().insert(name.to_string(), table.clone());
                 Ok(Some(table))

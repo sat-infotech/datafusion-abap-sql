@@ -34,6 +34,7 @@ pub mod catalog;
 pub mod connection;
 pub mod error;
 pub mod exec;
+#[cfg(feature = "federation")]
 pub mod federation;
 pub mod schema;
 pub mod sql;
