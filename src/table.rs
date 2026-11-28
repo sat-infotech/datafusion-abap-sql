@@ -108,6 +108,19 @@ impl AbapTableProvider {
                 // Check if all arguments can be pushed down
                 func.args.iter().all(Self::can_pushdown_expr)
             }
+            Expr::AggregateFunction(agg) => {
+                // Check if aggregate function is supported
+                if !is_aggregate_function_supported(agg.func.name()) {
+                    return false;
+                }
+
+                // Check if all arguments can be pushed down
+                agg.params.args.iter().all(Self::can_pushdown_expr)
+            }
+            Expr::Alias(alias) => {
+                // Check the underlying expression
+                Self::can_pushdown_expr(&alias.expr)
+            }
             _ => false,
         }
     }
@@ -240,6 +253,22 @@ fn is_scalar_function_supported(func_name: &str) -> bool {
         "coalesce" | "nullif" | "ifnull" | "nvl" |
         // Type conversion
         "to_char" | "to_date" | "to_timestamp" | "to_number"
+    )
+}
+
+/// Check if an aggregate function is supported for pushdown to SAP HANA
+fn is_aggregate_function_supported(func_name: &str) -> bool {
+    let name_lower = func_name.to_lowercase();
+    matches!(
+        name_lower.as_str(),
+        "count"
+            | "sum"
+            | "avg"
+            | "min"
+            | "max"
+            | "count_distinct"
+            | "approx_distinct"
+            | "approx_count_distinct"
     )
 }
 

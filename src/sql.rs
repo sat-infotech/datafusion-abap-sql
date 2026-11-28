@@ -5,6 +5,7 @@ use crate::schema::quote_identifier;
 use arrow_schema::DataType;
 use datafusion::logical_expr::{BinaryExpr, Expr, Operator};
 use datafusion::scalar::ScalarValue;
+use datafusion_expr::expr::AggregateFunction;
 use std::fmt::Write;
 
 /// Translate DataFusion expressions to ABAP SQL WHERE clause
@@ -124,6 +125,16 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
             let args = args?;
 
             Ok(format!("{}({})", func_name, args.join(", ")))
+        }
+
+        Expr::AggregateFunction(agg) => {
+            // Generate SQL for aggregate functions
+            aggregate_to_sql(agg)
+        }
+
+        Expr::Alias(alias) => {
+            // Handle aliased expressions
+            expr_to_sql(&alias.expr)
         }
 
         _ => Err(AbapError::sql_generation(format!(
@@ -309,6 +320,63 @@ fn map_scalar_function_name(df_name: &str) -> Result<&'static str> {
     }
 }
 
+/// Convert aggregate function to SQL
+fn aggregate_to_sql(agg: &AggregateFunction) -> Result<String> {
+    let func_name = agg.func.name().to_uppercase();
+
+    // Get function arguments
+    let args = &agg.params.args;
+    let distinct = agg.params.distinct;
+
+    match func_name.as_str() {
+        "COUNT" => {
+            if args.is_empty() {
+                // COUNT(*)
+                Ok("COUNT(*)".to_string())
+            } else if args.len() == 1 {
+                let arg_sql = expr_to_sql(&args[0])?;
+                if distinct {
+                    Ok(format!("COUNT(DISTINCT {})", arg_sql))
+                } else {
+                    Ok(format!("COUNT({})", arg_sql))
+                }
+            } else {
+                Err(AbapError::sql_generation(
+                    "COUNT expects 0 or 1 argument".to_string(),
+                ))
+            }
+        }
+        "SUM" | "AVG" | "MIN" | "MAX" => {
+            if args.len() != 1 {
+                return Err(AbapError::sql_generation(format!(
+                    "{} expects exactly 1 argument",
+                    func_name
+                )));
+            }
+            let arg_sql = expr_to_sql(&args[0])?;
+            if distinct {
+                Ok(format!("{}(DISTINCT {})", func_name, arg_sql))
+            } else {
+                Ok(format!("{}({})", func_name, arg_sql))
+            }
+        }
+        "APPROX_DISTINCT" | "APPROX_COUNT_DISTINCT" => {
+            if args.len() != 1 {
+                return Err(AbapError::sql_generation(
+                    "APPROX_DISTINCT expects exactly 1 argument".to_string(),
+                ));
+            }
+            let arg_sql = expr_to_sql(&args[0])?;
+            // SAP HANA uses APPROX_COUNT_DISTINCT
+            Ok(format!("APPROX_COUNT_DISTINCT({})", arg_sql))
+        }
+        _ => Err(AbapError::sql_generation(format!(
+            "Aggregate function '{}' not supported for pushdown",
+            func_name
+        ))),
+    }
+}
+
 /// Convert Arrow DataType to SQL type name
 fn datatype_to_sql(dt: &DataType) -> Result<&'static str> {
     match dt {
@@ -334,6 +402,7 @@ pub struct SelectBuilder {
     table: String,
     projections: Vec<String>,
     filters: Vec<String>,
+    group_by: Vec<String>,
     limit: Option<usize>,
 }
 
@@ -344,6 +413,7 @@ impl SelectBuilder {
             table: table.into(),
             projections: vec![],
             filters: vec![],
+            group_by: vec![],
             limit: None,
         }
     }
@@ -357,6 +427,12 @@ impl SelectBuilder {
     /// Add a filter expression
     pub fn filter(mut self, filter_sql: String) -> Self {
         self.filters.push(filter_sql);
+        self
+    }
+
+    /// Add GROUP BY columns
+    pub fn group_by(mut self, columns: Vec<String>) -> Self {
+        self.group_by = columns;
         self
     }
 
@@ -384,6 +460,11 @@ impl SelectBuilder {
         // WHERE clause
         if !self.filters.is_empty() {
             write!(sql, " WHERE {}", self.filters.join(" AND ")).unwrap();
+        }
+
+        // GROUP BY clause
+        if !self.group_by.is_empty() {
+            write!(sql, " GROUP BY {}", self.group_by.join(", ")).unwrap();
         }
 
         // LIMIT clause (using SAP HANA syntax)
