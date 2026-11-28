@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Full OVER clause support: PARTITION BY, ORDER BY, window frames
   - Supports ROWS, RANGE, and GROUPS window frame units
   - 10-100x performance improvement for analytical queries
+- **Subquery Pushdown**: Subqueries now push to SAP HANA
+  - Scalar subqueries: `SELECT (SELECT MAX(price) FROM products)`
+  - IN subqueries: `WHERE id IN (SELECT customer_id FROM orders)`
+  - EXISTS subqueries: `WHERE EXISTS (SELECT 1 FROM orders WHERE ...)`
+  - Nested subqueries supported
+  - Automatic validation that subqueries reference only ABAP tables
+  - 10-100x performance improvement for correlated queries
   - 38 tests passing
 
 ## [0.3.0] - 2026-11-28

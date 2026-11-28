@@ -3,9 +3,9 @@
 use crate::error::{AbapError, Result};
 use crate::schema::quote_identifier;
 use arrow_schema::DataType;
-use datafusion::logical_expr::{BinaryExpr, Expr, Operator};
+use datafusion::logical_expr::{BinaryExpr, Expr, LogicalPlan, Operator};
 use datafusion::scalar::ScalarValue;
-use datafusion_expr::expr::{AggregateFunction, WindowFunction};
+use datafusion_expr::expr::{AggregateFunction, Exists, InSubquery, WindowFunction};
 use datafusion_expr::{WindowFrame, WindowFrameBound, WindowFrameUnits};
 use std::fmt::Write;
 
@@ -136,6 +136,21 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
         Expr::WindowFunction(window) => {
             // Generate SQL for window functions
             window_to_sql(window)
+        }
+
+        Expr::ScalarSubquery(subquery) => {
+            // Generate SQL for scalar subquery
+            subquery_to_sql(&subquery.subquery)
+        }
+
+        Expr::InSubquery(in_subquery) => {
+            // Generate SQL for IN subquery
+            in_subquery_to_sql(in_subquery)
+        }
+
+        Expr::Exists(exists) => {
+            // Generate SQL for EXISTS subquery
+            exists_to_sql(exists)
         }
 
         Expr::Alias(alias) => {
@@ -578,6 +593,192 @@ fn window_frame_bound_to_sql(bound: &WindowFrameBound) -> Result<String> {
             ScalarValue::UInt64(None) => Ok("UNBOUNDED FOLLOWING".to_string()),
             _ => Ok("UNBOUNDED FOLLOWING".to_string()),
         },
+    }
+}
+
+/// Check if a LogicalPlan only references ABAP tables
+fn is_plan_pushable(plan: &LogicalPlan) -> bool {
+    match plan {
+        LogicalPlan::TableScan(scan) => {
+            // Check if table name contains "abap."
+            scan.table_name.to_string().contains("abap.")
+        }
+        LogicalPlan::Filter(filter) => is_plan_pushable(&filter.input),
+        LogicalPlan::Projection(projection) => is_plan_pushable(&projection.input),
+        LogicalPlan::Aggregate(aggregate) => is_plan_pushable(&aggregate.input),
+        LogicalPlan::Limit(limit) => is_plan_pushable(&limit.input),
+        LogicalPlan::Window(window) => is_plan_pushable(&window.input),
+        _ => false,
+    }
+}
+
+/// Convert a LogicalPlan to SQL (for subqueries)
+fn plan_to_sql(plan: &LogicalPlan) -> Result<String> {
+    // First check if the plan is pushable
+    if !is_plan_pushable(plan) {
+        return Err(AbapError::sql_generation(
+            "Subquery references non-ABAP tables".to_string(),
+        ));
+    }
+
+    match plan {
+        LogicalPlan::TableScan(scan) => {
+            // Simple table scan
+            let table_name = scan.table_name.table();
+
+            // Get projection columns
+            let schema = scan.source.schema();
+            let projections: Vec<String> = if let Some(projection) = &scan.projection {
+                projection
+                    .iter()
+                    .map(|&idx| {
+                        let field = schema.field(idx);
+                        quote_identifier(field.name())
+                    })
+                    .collect()
+            } else {
+                vec!["*".to_string()]
+            };
+
+            // Build SELECT statement
+            let mut sql = format!(
+                "SELECT {} FROM {}",
+                projections.join(", "),
+                quote_identifier(table_name)
+            );
+
+            // Add filters if any
+            if !scan.filters.is_empty() {
+                let filter_sqls: Result<Vec<String>> =
+                    scan.filters.iter().map(expr_to_sql).collect();
+                sql.push_str(&format!(" WHERE {}", filter_sqls?.join(" AND ")));
+            }
+
+            Ok(sql)
+        }
+        LogicalPlan::Filter(filter) => {
+            // Filter on subquery
+            let input_sql = plan_to_sql(&filter.input)?;
+            let filter_sql = expr_to_sql(&filter.predicate)?;
+
+            // Wrap in subquery with filter
+            Ok(format!(
+                "SELECT * FROM ({}) WHERE {}",
+                input_sql, filter_sql
+            ))
+        }
+        LogicalPlan::Projection(projection) => {
+            // Projection
+            let input_sql = plan_to_sql(&projection.input)?;
+
+            let proj_sqls: Result<Vec<String>> = projection
+                .expr
+                .iter()
+                .map(|e| {
+                    let sql = expr_to_sql(e)?;
+                    // Handle aliases
+                    if let Expr::Alias(alias) = e {
+                        Ok(format!(
+                            "{} AS {}",
+                            expr_to_sql(&alias.expr)?,
+                            quote_identifier(&alias.name)
+                        ))
+                    } else {
+                        Ok(sql)
+                    }
+                })
+                .collect();
+
+            Ok(format!(
+                "SELECT {} FROM ({})",
+                proj_sqls?.join(", "),
+                input_sql
+            ))
+        }
+        LogicalPlan::Aggregate(aggregate) => {
+            // Aggregate subquery
+            let input_sql = plan_to_sql(&aggregate.input)?;
+
+            let mut projections = Vec::new();
+
+            // Add GROUP BY columns
+            for group_expr in &aggregate.group_expr {
+                projections.push(expr_to_sql(group_expr)?);
+            }
+
+            // Add aggregate expressions
+            for aggr_expr in &aggregate.aggr_expr {
+                projections.push(expr_to_sql(aggr_expr)?);
+            }
+
+            let mut sql = format!("SELECT {} FROM ({})", projections.join(", "), input_sql);
+
+            // Add GROUP BY
+            if !aggregate.group_expr.is_empty() {
+                let group_sqls: Result<Vec<String>> =
+                    aggregate.group_expr.iter().map(expr_to_sql).collect();
+                sql.push_str(&format!(" GROUP BY {}", group_sqls?.join(", ")));
+            }
+
+            Ok(sql)
+        }
+        LogicalPlan::Limit(limit) => {
+            // LIMIT subquery
+            let input_sql = plan_to_sql(&limit.input)?;
+
+            let mut sql = format!("SELECT * FROM ({})", input_sql);
+
+            // Handle LIMIT and OFFSET
+            if let Some(fetch_expr) = &limit.fetch {
+                let fetch_sql = expr_to_sql(fetch_expr)?;
+
+                if let Some(skip_expr) = &limit.skip {
+                    let skip_sql = expr_to_sql(skip_expr)?;
+                    sql.push_str(&format!(" LIMIT {} OFFSET {}", fetch_sql, skip_sql));
+                } else {
+                    sql.push_str(&format!(" LIMIT {}", fetch_sql));
+                }
+            } else if let Some(skip_expr) = &limit.skip {
+                // Just OFFSET without LIMIT
+                let skip_sql = expr_to_sql(skip_expr)?;
+                sql.push_str(&format!(" OFFSET {}", skip_sql));
+            }
+
+            Ok(sql)
+        }
+        _ => Err(AbapError::sql_generation(format!(
+            "Subquery plan type not supported for pushdown: {:?}",
+            plan
+        ))),
+    }
+}
+
+/// Convert a subquery to SQL
+fn subquery_to_sql(subquery: &LogicalPlan) -> Result<String> {
+    let sql = plan_to_sql(subquery)?;
+    Ok(format!("({})", sql))
+}
+
+/// Convert IN subquery to SQL
+fn in_subquery_to_sql(in_subquery: &InSubquery) -> Result<String> {
+    let expr_sql = expr_to_sql(&in_subquery.expr)?;
+    let subquery_sql = plan_to_sql(&in_subquery.subquery.subquery)?;
+
+    if in_subquery.negated {
+        Ok(format!("{} NOT IN ({})", expr_sql, subquery_sql))
+    } else {
+        Ok(format!("{} IN ({})", expr_sql, subquery_sql))
+    }
+}
+
+/// Convert EXISTS subquery to SQL
+fn exists_to_sql(exists: &Exists) -> Result<String> {
+    let subquery_sql = plan_to_sql(&exists.subquery.subquery)?;
+
+    if exists.negated {
+        Ok(format!("NOT EXISTS ({})", subquery_sql))
+    } else {
+        Ok(format!("EXISTS ({})", subquery_sql))
     }
 }
 

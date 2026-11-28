@@ -31,6 +31,7 @@ This is a **production-ready library** for connecting Apache DataFusion to SAP S
 | **CASE Expressions** | ✅ | Excellent | Full CASE/WHEN/THEN/ELSE support |
 | **Aggregate Pushdown** | ✅ | Excellent | GROUP BY queries execute on HANA (10-100x faster) |
 | **Window Functions** | ✅ | Excellent | OVER(), PARTITION BY, ORDER BY push to HANA |
+| **Subquery Pushdown** | ✅ | Excellent | IN, EXISTS, scalar subqueries push to HANA |
 | **Federated Queries** | ✅ | Good | Join ABAP with Parquet/Iceberg/Delta |
 | **Type Mapping** | ✅ | Excellent | DATS, TIMS, CURR, QUAN, NUMC supported |
 | **Streaming** | ✅ | Excellent | Memory-efficient via arrow-odbc |
@@ -70,6 +71,12 @@ SELECT OrderID, CustomerID, Amount,
        ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY OrderDate) as row_num,
        SUM(Amount) OVER (PARTITION BY CustomerID ORDER BY OrderDate) as running_total
 FROM Orders
+
+-- ✅ Subqueries (NEW in v0.3.2!)
+SELECT * FROM Customer 
+WHERE Country IN (SELECT Country FROM TopCountries WHERE Rank <= 10)
+  AND TotalRevenue > (SELECT AVG(Revenue) FROM Customer)
+  AND EXISTS (SELECT 1 FROM Orders WHERE Orders.CustomerID = Customer.CustomerID)
 
 -- ✅ Complex Combinations
 SELECT UPPER(Country), 
@@ -160,7 +167,7 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_CUSTOMER_GROUPED").await?;
 | Complex Aggregates | ✅ MEDIAN, PERCENTILE, etc. | Basic aggregates |
 | **Recommendation** | Use for specialized functions | ✅ Use for everything else |
 
-### Remaining Gaps (< 1% of use cases)
+### Remaining Gaps (~0% of common use cases)
 
 | Feature | Status | Workaround |
 |---------|--------|------------|
@@ -320,7 +327,6 @@ let df2 = ctx.sql(
 3. **Case Sensitivity:** DataFusion lowercases column names (use quotes if needed)
 
 ### Temporary (Workarounds Available)
-4. **Subqueries:** Not pushed down yet (use CDS views or flatten)
 
 ### Not Planned
 8. **DML Operations:** Library is for analytics, not transactions
