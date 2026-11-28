@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["DataFusion ABAP SQL Contributors"]
 description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC"
 license = "Apache-2.0"
-repository = "https://github.com/yourusername/datafusion-abap-sql"
+repository = "https://github.com/sat-infotech/datafusion-abap-sql"
 keywords = ["datafusion", "arrow", "sap", "abap", "odbc"]
 categories = ["database"]
 
@@ -24,10 +24,10 @@ datafusion-sql = "43.0"
 arrow = "53.3"
 arrow-array = "53.3"
 arrow-schema = "53.3"
-arrow-odbc = "13.1"
+arrow-odbc = "14.0"
 
 # ODBC
-odbc-api = "9.1"
+odbc-api = "10.0"
 
 # Async runtime
 tokio = { version = "1.42", features = ["full"] }
