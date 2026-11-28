@@ -213,6 +213,19 @@ mod tests {
         assert!(AbapTableProvider::can_pushdown_expr(
             &col("id").gt(lit(10)).and(col("status").eq(lit("active")))
         ));
+
+        // Cast expressions
+        use arrow_schema::DataType;
+        use datafusion::logical_expr::Cast;
+        use std::sync::Arc;
+
+        let field = arrow_schema::Field::new("col", DataType::Utf8, true);
+        let cast = Cast {
+            expr: Box::new(col("id")),
+            field: Arc::new(field),
+        };
+        let cast_expr = Expr::Cast(cast);
+        assert!(AbapTableProvider::can_pushdown_expr(&cast_expr));
     }
 
     #[tokio::test]

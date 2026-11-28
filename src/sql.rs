@@ -82,12 +82,11 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
             Ok(format!("{} = FALSE", sql))
         }
 
-        Expr::Cast(_cast) => {
-            // Cast expressions are complex in DataFusion 56
-            // For now, don't push down casts
-            Err(AbapError::sql_generation(
-                "CAST not yet supported for pushdown",
-            ))
+        Expr::Cast(cast) => {
+            let expr_sql = expr_to_sql(&cast.expr)?;
+            // In DataFusion 56, Cast has a field which contains the data type
+            let type_sql = datatype_to_sql(cast.field.data_type())?;
+            Ok(format!("CAST({} AS {})", expr_sql, type_sql))
         }
 
         _ => Err(AbapError::sql_generation(format!(
@@ -316,5 +315,50 @@ mod tests {
             "'it''s'"
         );
         assert_eq!(scalar_to_sql(&ScalarValue::Null).unwrap(), "NULL");
+    }
+
+    #[test]
+    fn test_cast_expr_to_sql() {
+        use arrow_schema::DataType;
+        use datafusion::logical_expr::{Cast, Expr};
+        use std::sync::Arc;
+
+        // Create a cast expression: CAST(column AS VARCHAR)
+        let field = arrow_schema::Field::new("col", DataType::Utf8, true);
+        let cast = Cast {
+            expr: Box::new(col("id")),
+            field: Arc::new(field),
+        };
+        let expr = Expr::Cast(cast);
+
+        let result = expr_to_sql(&expr).unwrap();
+        assert!(result.contains("CAST"));
+        assert!(result.contains("id"));
+        assert!(result.contains("NVARCHAR"));
+    }
+
+    #[test]
+    fn test_datatype_to_sql() {
+        use arrow_schema::DataType;
+
+        // Test common SAP/HANA types
+        assert_eq!(datatype_to_sql(&DataType::Int32).unwrap(), "INTEGER");
+        assert_eq!(datatype_to_sql(&DataType::Int64).unwrap(), "BIGINT");
+        assert_eq!(datatype_to_sql(&DataType::Float64).unwrap(), "DOUBLE");
+        assert_eq!(datatype_to_sql(&DataType::Utf8).unwrap(), "NVARCHAR(5000)");
+        assert_eq!(datatype_to_sql(&DataType::Date32).unwrap(), "DATE");
+        assert_eq!(
+            datatype_to_sql(&DataType::Timestamp(
+                arrow_schema::TimeUnit::Microsecond,
+                None
+            ))
+            .unwrap(),
+            "TIMESTAMP"
+        );
+        assert_eq!(
+            datatype_to_sql(&DataType::Decimal128(18, 2)).unwrap(),
+            "DECIMAL"
+        );
+        assert_eq!(datatype_to_sql(&DataType::Boolean).unwrap(), "BOOLEAN");
     }
 }
