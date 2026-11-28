@@ -19,7 +19,7 @@ jobs:
       - name: Install ODBC dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+          sudo apt-get install -y unixodbc-dev unixodbc
       
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -65,7 +65,7 @@ jobs:
       - name: Install ODBC dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+          sudo apt-get install -y unixodbc-dev unixodbc
       
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -83,7 +83,7 @@ jobs:
       - name: Install ODBC dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+          sudo apt-get install -y unixodbc-dev unixodbc
       
       - uses: dtolnay/rust-toolchain@stable
       
@@ -105,7 +105,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y unixodbc-dev unixodbc libodbc1
+          sudo apt-get install -y unixodbc-dev unixodbc
       
       - name: Install ODBC dependencies (macOS)
         if: matrix.os == 'macos-latest'
