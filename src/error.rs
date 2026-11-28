@@ -1,7 +1,5 @@
 //! Error types for DataFusion ABAP SQL integration
 
-use std::fmt;
-
 /// Result type alias for ABAP operations
 pub type Result<T> = std::result::Result<T, AbapError>;
 
@@ -14,7 +12,7 @@ pub enum AbapError {
 
     /// Arrow-ODBC errors
     #[error("Arrow ODBC error: {0}")]
-    ArrowOdbc(#[from] arrow_odbc::Error),
+    ArrowOdbc(String),
 
     /// DataFusion errors
     #[error("DataFusion error: {0}")]

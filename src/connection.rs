@@ -81,6 +81,11 @@ impl AbapConnectionPool {
         &self.config
     }
 
+    /// Get a reference to the environment (for internal use)
+    pub(crate) fn environment(&self) -> &Arc<Mutex<Environment>> {
+        &self.environment
+    }
+
     /// Execute a function with a new ODBC connection in a blocking context
     ///
     /// This method:
@@ -99,25 +104,17 @@ impl AbapConnectionPool {
         tokio::task::spawn_blocking(move || {
             let env = environment.lock();
 
-            // Create connection with timeout
+            // Create connection
             let connection = env
                 .connect_with_connection_string(
                     &config.connection_string,
-                    ConnectionOptions {
-                        login_timeout_seconds: Some(config.connection_timeout_secs),
-                        ..Default::default()
-                    },
+                    ConnectionOptions::default(),
                 )
                 .map_err(|e| {
                     AbapError::config(format!("Failed to connect to ABAP SQL service: {}", e))
                 })?;
 
-            // Set query timeout if configured
-            if let Some(timeout) = config.query_timeout_secs {
-                connection.set_query_timeout(timeout).map_err(|e| {
-                    AbapError::config(format!("Failed to set query timeout: {}", e))
-                })?;
-            }
+            // Note: Query timeouts in odbc-api v10+ are set per statement, not per connection
 
             f(connection)
         })
@@ -132,7 +129,7 @@ impl AbapConnectionPool {
                 .prepare("SELECT 1 FROM DUMMY")
                 .map_err(|e| AbapError::config(format!("Test query failed: {}", e)))?;
 
-            stmt.execute()
+            stmt.execute(())
                 .map_err(|e| AbapError::config(format!("Test query execution failed: {}", e)))?;
 
             Ok(())

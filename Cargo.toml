@@ -14,24 +14,20 @@ name = "datafusion_abap_sql"
 path = "src/lib.rs"
 
 [dependencies]
-# DataFusion core
-datafusion = "43"
-datafusion-federation = { version = "0.6", optional = true }
-datafusion-expr = "43"
-datafusion-sql = "43"
+# DataFusion core (latest stable - v56+ uses Arrow 60+)
+datafusion = "56"
+datafusion-expr = "56"
+datafusion-sql = "56"
+datafusion-optimizer = "56"
 
-# Arrow (using version 53)
-arrow = "53"
-arrow-array = "53"
-arrow-schema = "53"
-arrow-odbc = "14"
+# Arrow (v60 to match datafusion v56 and arrow-odbc v27)
+arrow = "60"
+arrow-array = "60"
+arrow-schema = "60"
+arrow-odbc = "27"
 
-# ODBC
-odbc-api = "10"
-
-[features]
-default = ["federation"]
-federation = ["datafusion-federation"]
+# ODBC (version must match arrow-odbc's dependency)
+odbc-api = "11"
 
 # Async runtime
 tokio = { version = "1.42", features = ["full"] }
@@ -40,13 +36,15 @@ futures = "0.3"
 
 # Error handling & logging
 thiserror = "2.0"
-anyhow = "1.0"
 tracing = "0.1"
 
 # Utilities
 parking_lot = "0.12"
 once_cell = "1.20"
 chrono = "0.4"
+
+[features]
+default = []
 
 [dev-dependencies]
 tokio-test = "0.4"

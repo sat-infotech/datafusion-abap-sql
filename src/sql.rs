@@ -172,7 +172,7 @@ fn scalar_to_sql(scalar: &ScalarValue) -> Result<String> {
                 .ok_or_else(|| AbapError::sql_generation("Invalid timestamp"))?;
             Ok(format!("TIMESTAMP'{}'", dt.format("%Y-%m-%d %H:%M:%S.%6f")))
         }
-        ScalarValue::Decimal128(Some(val), precision, scale) => {
+        ScalarValue::Decimal128(Some(val), _precision, scale) => {
             // Format decimal with proper scale
             let divisor = 10_i128.pow(*scale as u32);
             let int_part = val / divisor;

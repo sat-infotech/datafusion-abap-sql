@@ -2,9 +2,9 @@
 
 use crate::connection::AbapConnectionPool;
 use crate::error::{AbapError, Result};
-use arrow_odbc::{OdbcReader, OdbcReaderBuilder};
-use arrow_schema::{DataType, Field, Schema, TimeUnit};
-use odbc_api::buffers::BufferDesc;
+use arrow::array::RecordBatchReader;
+use arrow_odbc::OdbcReaderBuilder;
+use arrow_schema::{DataType, Field, Schema};
 use std::sync::Arc;
 
 /// Infer the Arrow schema for an ABAP SQL table/view
@@ -17,7 +17,7 @@ pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result
 
     tokio::task::spawn_blocking(move || {
         pool.config(); // Get config for batch size
-        let environment = pool.environment.clone();
+        let environment = pool.environment().clone();
         let config = pool.config();
 
         let env = environment.lock();
@@ -45,7 +45,7 @@ pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result
             .map_err(|e| AbapError::schema_inference(format!("Failed to prepare query: {}", e)))?;
 
         let cursor = stmt
-            .execute()
+            .execute(())
             .map_err(|e| {
                 AbapError::schema_inference(format!("Failed to execute schema query: {}", e))
             })?
@@ -55,9 +55,7 @@ pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result
         let reader = OdbcReaderBuilder::new()
             .with_max_bytes_per_batch(config.batch_size)
             .build(cursor)
-            .map_err(|e| {
-                AbapError::schema_inference(format!("Failed to create ODBC reader: {}", e))
-            })?;
+            .map_err(|e| AbapError::ArrowOdbc(format!("Failed to create ODBC reader: {}", e)))?;
 
         let arrow_schema = reader.schema();
 

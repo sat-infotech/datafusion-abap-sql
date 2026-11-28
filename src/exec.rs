@@ -57,7 +57,9 @@ impl AbapExec {
 impl DisplayAs for AbapExec {
     fn fmt_as(&self, t: DisplayFormatType, f: &mut fmt::Formatter) -> fmt::Result {
         match t {
-            DisplayFormatType::Default | DisplayFormatType::Verbose => {
+            DisplayFormatType::Default
+            | DisplayFormatType::Verbose
+            | DisplayFormatType::TreeRender => {
                 write!(f, "AbapExec: sql=[{}]", self.sql)
             }
         }
@@ -159,7 +161,7 @@ impl AbapStream {
                 .map_err(|e| AbapError::internal(format!("Failed to prepare ABAP query: {}", e)))?;
 
             let cursor = stmt
-                .execute()
+                .execute(())
                 .map_err(|e| AbapError::internal(format!("Failed to execute ABAP query: {}", e)))?
                 .ok_or_else(|| AbapError::internal("No result set returned"))?;
 
@@ -168,7 +170,9 @@ impl AbapStream {
                 .with_max_bytes_per_batch(batch_size)
                 .with_schema(schema)
                 .build(cursor)
-                .map_err(|e| AbapError::internal(format!("Failed to create ODBC reader: {}", e)))?;
+                .map_err(|e| {
+                    AbapError::ArrowOdbc(format!("Failed to create ODBC reader: {}", e))
+                })?;
 
             // Stream batches
             let runtime = tokio::runtime::Handle::current();
@@ -188,7 +192,7 @@ impl AbapStream {
                         }
                     }
                     Some(Err(e)) => {
-                        let err = AbapError::arrow_odbc(e);
+                        let err = AbapError::ArrowOdbc(format!("{}", e));
                         let _ = runtime.block_on(sender.send(Err(err)));
                         break;
                     }

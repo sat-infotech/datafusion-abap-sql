@@ -1,20 +1,21 @@
 //! TableProvider implementation for ABAP SQL tables
 
 use crate::connection::AbapConnectionPool;
-use crate::error::{AbapError, Result};
+use crate::error::Result;
 use crate::exec::AbapExec;
 use crate::schema::{infer_schema, quote_identifier};
 use crate::sql::{expr_to_sql, SelectBuilder};
 use arrow::datatypes::SchemaRef;
 use async_trait::async_trait;
+use datafusion::catalog::Session;
 use datafusion::catalog::TableProvider;
-use datafusion::execution::context::SessionState;
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown, TableType};
 use datafusion::physical_plan::ExecutionPlan;
 use std::any::Any;
 use std::sync::Arc;
 
 /// TableProvider for ABAP SQL tables and CDS views
+#[derive(Debug)]
 pub struct AbapTableProvider {
     /// Table name
     table_name: String,
@@ -58,7 +59,7 @@ impl AbapTableProvider {
     /// Check if an expression can be pushed down
     fn can_pushdown_expr(expr: &Expr) -> bool {
         match expr {
-            Expr::Column(_) | Expr::Literal(_) => true,
+            Expr::Column(_) | Expr::Literal(..) => true,
             Expr::BinaryExpr(binary) => {
                 Self::can_pushdown_expr(&binary.left) && Self::can_pushdown_expr(&binary.right)
             }
@@ -152,7 +153,7 @@ impl TableProvider for AbapTableProvider {
 
     async fn scan(
         &self,
-        _state: &SessionState,
+        _state: &dyn Session,
         projection: Option<&Vec<usize>>,
         filters: &[Expr],
         limit: Option<usize>,

@@ -1,14 +1,10 @@
 //! Catalog and schema providers for ABAP SQL Services
 
 use crate::connection::AbapConnectionPool;
-use crate::error::{AbapError, Result};
-#[cfg(feature = "federation")]
+use crate::error::Result;
 use crate::federation::create_federated_table;
-#[cfg(not(feature = "federation"))]
-use crate::table::AbapTableProvider;
 use async_trait::async_trait;
-use datafusion::catalog::schema::SchemaProvider;
-use datafusion::catalog::{CatalogProvider, CatalogProviderList};
+use datafusion::catalog::{CatalogProvider, SchemaProvider};
 use datafusion::datasource::TableProvider;
 use parking_lot::RwLock;
 use std::any::Any;
@@ -18,6 +14,7 @@ use std::sync::Arc;
 /// Catalog provider for ABAP SQL Services
 ///
 /// This represents a connection to SAP S/4HANA and can contain multiple schemas
+#[derive(Debug)]
 pub struct AbapCatalogProvider {
     pool: AbapConnectionPool,
     schemas: Arc<RwLock<HashMap<String, Arc<AbapSchemaProvider>>>>,
@@ -92,6 +89,7 @@ impl CatalogProvider for AbapCatalogProvider {
 /// Schema provider for ABAP SQL Services
 ///
 /// This represents a logical grouping of tables/views within an ABAP connection
+#[derive(Debug)]
 pub struct AbapSchemaProvider {
     name: String,
     pool: AbapConnectionPool,
