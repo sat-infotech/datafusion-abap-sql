@@ -608,6 +608,7 @@ fn is_plan_pushable(plan: &LogicalPlan) -> bool {
         LogicalPlan::Aggregate(aggregate) => is_plan_pushable(&aggregate.input),
         LogicalPlan::Limit(limit) => is_plan_pushable(&limit.input),
         LogicalPlan::Window(window) => is_plan_pushable(&window.input),
+        LogicalPlan::SubqueryAlias(alias) => is_plan_pushable(&alias.input),
         _ => false,
     }
 }
@@ -745,6 +746,12 @@ fn plan_to_sql(plan: &LogicalPlan) -> Result<String> {
             }
 
             Ok(sql)
+        }
+        LogicalPlan::SubqueryAlias(alias) => {
+            // SubqueryAlias represents CTEs and aliased subqueries
+            // For simple cases, just unwrap and process the input
+            // The alias is used by the outer query context
+            plan_to_sql(&alias.input)
         }
         _ => Err(AbapError::sql_generation(format!(
             "Subquery plan type not supported for pushdown: {:?}",

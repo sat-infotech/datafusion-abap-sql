@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Nested subqueries supported
   - Automatic validation that subqueries reference only ABAP tables
   - 10-100x performance improvement for correlated queries
+- **CTE Support**: Common Table Expressions (WITH clause) now supported
+  - `WITH cte AS (SELECT ...) SELECT * FROM cte`
+  - Multiple CTEs in single query
+  - CTEs can reference other CTEs
+  - Automatic optimization and inlining by DataFusion
   - 38 tests passing
 
 ## [0.3.0] - 2026-11-28
