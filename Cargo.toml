@@ -6,8 +6,12 @@ authors = ["DataFusion ABAP SQL Contributors"]
 description = "Apache DataFusion integration for SAP S/4HANA Cloud ABAP SQL Services via ODBC with aggregate pushdown"
 license = "Apache-2.0"
 repository = "https://github.com/sat-infotech/datafusion-abap-sql"
+homepage = "https://github.com/sat-infotech/datafusion-abap-sql"
+documentation = "https://docs.rs/datafusion-abap-sql"
+readme = "README.md"
 keywords = ["datafusion", "arrow", "sap", "abap", "odbc"]
 categories = ["database"]
+rust-version = "1.75"
 
 [lib]
 name = "datafusion_abap_sql"

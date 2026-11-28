@@ -1,5 +1,10 @@
 # DataFusion ABAP SQL
 
+[![Crates.io](https://img.shields.io/crates/v/datafusion-abap-sql.svg)](https://crates.io/crates/datafusion-abap-sql)
+[![Documentation](https://docs.rs/datafusion-abap-sql/badge.svg)](https://docs.rs/datafusion-abap-sql)
+[![License](https://img.shields.io/crates/l/datafusion-abap-sql.svg)](https://github.com/sat-infotech/datafusion-abap-sql/blob/main/LICENSE)
+[![Build Status](https://github.com/sat-infotech/datafusion-abap-sql/workflows/CI/badge.svg)](https://github.com/sat-infotech/datafusion-abap-sql/actions)
+
 Production-grade integration of SAP S/4HANA Cloud ABAP SQL Services with Apache DataFusion.
 
 ## Features
