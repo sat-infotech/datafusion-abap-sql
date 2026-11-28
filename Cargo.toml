@@ -63,3 +63,7 @@ path = "examples/abap_only_query.rs"
 [[example]]
 name = "case_expression_demo"
 path = "examples/case_expression_demo.rs"
+
+[[example]]
+name = "scalar_functions_demo"
+path = "examples/scalar_functions_demo.rs"

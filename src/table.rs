@@ -99,6 +99,15 @@ impl AbapTableProvider {
 
                 base_ok && when_then_ok && else_ok
             }
+            Expr::ScalarFunction(func) => {
+                // Check if function is supported for pushdown
+                if !is_scalar_function_supported(func.name()) {
+                    return false;
+                }
+
+                // Check if all arguments can be pushed down
+                func.args.iter().all(Self::can_pushdown_expr)
+            }
             _ => false,
         }
     }
@@ -206,6 +215,32 @@ impl TableProvider for AbapTableProvider {
 
         Ok(Arc::new(exec))
     }
+}
+
+/// Check if a scalar function is supported for pushdown to SAP HANA
+fn is_scalar_function_supported(func_name: &str) -> bool {
+    let name_lower = func_name.to_lowercase();
+    matches!(
+        name_lower.as_str(),
+        // String functions
+        "upper" | "lower" | "trim" | "ltrim" | "rtrim" |
+        "length" | "char_length" | "character_length" |
+        "substring" | "substr" | "concat" | "concat_ws" |
+        "replace" | "left" | "right" | "lpad" | "rpad" |
+        "position" | "strpos" |
+        // Numeric functions
+        "abs" | "round" | "ceil" | "ceiling" | "floor" |
+        "power" | "pow" | "sqrt" | "sign" | "mod" | "modulo" |
+        "trunc" | "truncate" | "exp" | "ln" | "log" | "log10" |
+        // Date/Time functions
+        "current_date" | "current_time" | "current_timestamp" | "now" |
+        "extract" | "date_part" | "year" | "month" | "day" |
+        "hour" | "minute" | "second" | "date_trunc" | "add_months" |
+        // Conditional functions
+        "coalesce" | "nullif" | "ifnull" | "nvl" |
+        // Type conversion
+        "to_char" | "to_date" | "to_timestamp" | "to_number"
+    )
 }
 
 #[cfg(test)]
@@ -316,6 +351,35 @@ mod tests {
         };
         let case_complex_expr = Expr::Case(case_complex);
         assert!(AbapTableProvider::can_pushdown_expr(&case_complex_expr));
+    }
+
+    #[test]
+    fn test_scalar_function_support() {
+        // Test that supported functions are recognized
+        assert!(is_scalar_function_supported("upper"));
+        assert!(is_scalar_function_supported("UPPER"));
+        assert!(is_scalar_function_supported("lower"));
+        assert!(is_scalar_function_supported("trim"));
+        assert!(is_scalar_function_supported("length"));
+        assert!(is_scalar_function_supported("substring"));
+        assert!(is_scalar_function_supported("concat"));
+        assert!(is_scalar_function_supported("abs"));
+        assert!(is_scalar_function_supported("round"));
+        assert!(is_scalar_function_supported("ceil"));
+        assert!(is_scalar_function_supported("floor"));
+        assert!(is_scalar_function_supported("power"));
+        assert!(is_scalar_function_supported("sqrt"));
+        assert!(is_scalar_function_supported("current_date"));
+        assert!(is_scalar_function_supported("current_timestamp"));
+        assert!(is_scalar_function_supported("year"));
+        assert!(is_scalar_function_supported("month"));
+        assert!(is_scalar_function_supported("day"));
+        assert!(is_scalar_function_supported("coalesce"));
+        assert!(is_scalar_function_supported("nullif"));
+
+        // Test unsupported functions
+        assert!(!is_scalar_function_supported("some_random_udf"));
+        assert!(!is_scalar_function_supported("my_custom_function"));
     }
 
     #[tokio::test]

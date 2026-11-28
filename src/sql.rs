@@ -115,6 +115,17 @@ pub fn expr_to_sql(expr: &Expr) -> Result<String> {
             Ok(sql)
         }
 
+        Expr::ScalarFunction(func) => {
+            // Map DataFusion scalar function to SAP HANA function
+            let func_name = map_scalar_function_name(func.name())?;
+
+            // Convert arguments
+            let args: Result<Vec<String>> = func.args.iter().map(expr_to_sql).collect();
+            let args = args?;
+
+            Ok(format!("{}({})", func_name, args.join(", ")))
+        }
+
         _ => Err(AbapError::sql_generation(format!(
             "Unsupported expression for pushdown: {:?}",
             expr
@@ -222,6 +233,80 @@ fn scalar_to_sql(scalar: &ScalarValue) -> Result<String> {
 /// Format float values, avoiding scientific notation
 fn format_float<F: std::fmt::Display>(f: F) -> String {
     format!("{}", f)
+}
+
+/// Map DataFusion scalar function names to SAP HANA function names
+fn map_scalar_function_name(df_name: &str) -> Result<&'static str> {
+    // Normalize to lowercase for case-insensitive matching
+    let name_lower = df_name.to_lowercase();
+
+    match name_lower.as_str() {
+        // String functions (Tier 1)
+        "upper" => Ok("UPPER"),
+        "lower" => Ok("LOWER"),
+        "trim" => Ok("TRIM"),
+        "ltrim" => Ok("LTRIM"),
+        "rtrim" => Ok("RTRIM"),
+        "length" | "char_length" | "character_length" => Ok("LENGTH"),
+        "substring" | "substr" => Ok("SUBSTRING"),
+        "concat" => Ok("CONCAT"),
+
+        // String functions (Tier 2)
+        "concat_ws" => Ok("CONCAT_WS"),
+        "replace" => Ok("REPLACE"),
+        "left" => Ok("LEFT"),
+        "right" => Ok("RIGHT"),
+        "lpad" => Ok("LPAD"),
+        "rpad" => Ok("RPAD"),
+        "position" | "strpos" => Ok("LOCATE"),
+
+        // Numeric functions (Tier 1)
+        "abs" => Ok("ABS"),
+        "round" => Ok("ROUND"),
+        "ceil" | "ceiling" => Ok("CEIL"),
+        "floor" => Ok("FLOOR"),
+        "power" | "pow" => Ok("POWER"),
+        "sqrt" => Ok("SQRT"),
+        "sign" => Ok("SIGN"),
+        "mod" | "modulo" => Ok("MOD"),
+
+        // Numeric functions (Tier 2)
+        "trunc" | "truncate" => Ok("TRUNC"),
+        "exp" => Ok("EXP"),
+        "ln" | "log" => Ok("LN"),
+        "log10" => Ok("LOG10"),
+
+        // Date/Time functions
+        "current_date" => Ok("CURRENT_DATE"),
+        "current_time" => Ok("CURRENT_TIME"),
+        "current_timestamp" | "now" => Ok("CURRENT_TIMESTAMP"),
+        "extract" | "date_part" => Ok("EXTRACT"),
+        "year" => Ok("YEAR"),
+        "month" => Ok("MONTH"),
+        "day" => Ok("DAY"),
+        "hour" => Ok("HOUR"),
+        "minute" => Ok("MINUTE"),
+        "second" => Ok("SECOND"),
+        "date_trunc" => Ok("DATE_TRUNC"),
+        "add_months" => Ok("ADD_MONTHS"),
+
+        // Conditional functions
+        "coalesce" => Ok("COALESCE"),
+        "nullif" => Ok("NULLIF"),
+        "ifnull" | "nvl" => Ok("IFNULL"),
+
+        // Type conversion
+        "to_char" => Ok("TO_VARCHAR"),
+        "to_date" => Ok("TO_DATE"),
+        "to_timestamp" => Ok("TO_TIMESTAMP"),
+        "to_number" => Ok("TO_NUMBER"),
+
+        // Not supported
+        _ => Err(AbapError::sql_generation(format!(
+            "Scalar function '{}' not supported for pushdown to SAP HANA",
+            df_name
+        ))),
+    }
 }
 
 /// Convert Arrow DataType to SQL type name
@@ -560,5 +645,112 @@ mod tests {
         assert!(result.contains("PREMIUM"));
         assert!(result.contains("STANDARD"));
         assert!(result.contains("BASIC"));
+    }
+
+    #[test]
+    fn test_scalar_function_string() {
+        // Test UPPER function
+        // We test the mapping function directly
+        assert_eq!(map_scalar_function_name("upper").unwrap(), "UPPER");
+        assert_eq!(map_scalar_function_name("lower").unwrap(), "LOWER");
+        assert_eq!(map_scalar_function_name("trim").unwrap(), "TRIM");
+        assert_eq!(map_scalar_function_name("ltrim").unwrap(), "LTRIM");
+        assert_eq!(map_scalar_function_name("rtrim").unwrap(), "RTRIM");
+        assert_eq!(map_scalar_function_name("length").unwrap(), "LENGTH");
+        assert_eq!(map_scalar_function_name("char_length").unwrap(), "LENGTH");
+        assert_eq!(map_scalar_function_name("substring").unwrap(), "SUBSTRING");
+        assert_eq!(map_scalar_function_name("substr").unwrap(), "SUBSTRING");
+        assert_eq!(map_scalar_function_name("concat").unwrap(), "CONCAT");
+        assert_eq!(map_scalar_function_name("replace").unwrap(), "REPLACE");
+        assert_eq!(map_scalar_function_name("left").unwrap(), "LEFT");
+        assert_eq!(map_scalar_function_name("right").unwrap(), "RIGHT");
+        assert_eq!(map_scalar_function_name("position").unwrap(), "LOCATE");
+        assert_eq!(map_scalar_function_name("strpos").unwrap(), "LOCATE");
+    }
+
+    #[test]
+    fn test_scalar_function_numeric() {
+        // Test numeric functions
+        assert_eq!(map_scalar_function_name("abs").unwrap(), "ABS");
+        assert_eq!(map_scalar_function_name("round").unwrap(), "ROUND");
+        assert_eq!(map_scalar_function_name("ceil").unwrap(), "CEIL");
+        assert_eq!(map_scalar_function_name("ceiling").unwrap(), "CEIL");
+        assert_eq!(map_scalar_function_name("floor").unwrap(), "FLOOR");
+        assert_eq!(map_scalar_function_name("power").unwrap(), "POWER");
+        assert_eq!(map_scalar_function_name("pow").unwrap(), "POWER");
+        assert_eq!(map_scalar_function_name("sqrt").unwrap(), "SQRT");
+        assert_eq!(map_scalar_function_name("sign").unwrap(), "SIGN");
+        assert_eq!(map_scalar_function_name("mod").unwrap(), "MOD");
+        assert_eq!(map_scalar_function_name("trunc").unwrap(), "TRUNC");
+        assert_eq!(map_scalar_function_name("exp").unwrap(), "EXP");
+        assert_eq!(map_scalar_function_name("ln").unwrap(), "LN");
+        assert_eq!(map_scalar_function_name("log").unwrap(), "LN");
+        assert_eq!(map_scalar_function_name("log10").unwrap(), "LOG10");
+    }
+
+    #[test]
+    fn test_scalar_function_datetime() {
+        // Test date/time functions
+        assert_eq!(
+            map_scalar_function_name("current_date").unwrap(),
+            "CURRENT_DATE"
+        );
+        assert_eq!(
+            map_scalar_function_name("current_time").unwrap(),
+            "CURRENT_TIME"
+        );
+        assert_eq!(
+            map_scalar_function_name("current_timestamp").unwrap(),
+            "CURRENT_TIMESTAMP"
+        );
+        assert_eq!(
+            map_scalar_function_name("now").unwrap(),
+            "CURRENT_TIMESTAMP"
+        );
+        assert_eq!(map_scalar_function_name("extract").unwrap(), "EXTRACT");
+        assert_eq!(map_scalar_function_name("date_part").unwrap(), "EXTRACT");
+        assert_eq!(map_scalar_function_name("year").unwrap(), "YEAR");
+        assert_eq!(map_scalar_function_name("month").unwrap(), "MONTH");
+        assert_eq!(map_scalar_function_name("day").unwrap(), "DAY");
+        assert_eq!(map_scalar_function_name("hour").unwrap(), "HOUR");
+        assert_eq!(map_scalar_function_name("minute").unwrap(), "MINUTE");
+        assert_eq!(map_scalar_function_name("second").unwrap(), "SECOND");
+    }
+
+    #[test]
+    fn test_scalar_function_conditional() {
+        // Test conditional functions
+        assert_eq!(map_scalar_function_name("coalesce").unwrap(), "COALESCE");
+        assert_eq!(map_scalar_function_name("nullif").unwrap(), "NULLIF");
+        assert_eq!(map_scalar_function_name("ifnull").unwrap(), "IFNULL");
+        assert_eq!(map_scalar_function_name("nvl").unwrap(), "IFNULL");
+    }
+
+    #[test]
+    fn test_scalar_function_conversion() {
+        // Test type conversion functions
+        assert_eq!(map_scalar_function_name("to_char").unwrap(), "TO_VARCHAR");
+        assert_eq!(map_scalar_function_name("to_date").unwrap(), "TO_DATE");
+        assert_eq!(
+            map_scalar_function_name("to_timestamp").unwrap(),
+            "TO_TIMESTAMP"
+        );
+        assert_eq!(map_scalar_function_name("to_number").unwrap(), "TO_NUMBER");
+    }
+
+    #[test]
+    fn test_scalar_function_unsupported() {
+        // Test unsupported function
+        let result = map_scalar_function_name("some_random_udf");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("not supported"));
+    }
+
+    #[test]
+    fn test_scalar_function_case_insensitive() {
+        // Test case-insensitive matching
+        assert_eq!(map_scalar_function_name("UPPER").unwrap(), "UPPER");
+        assert_eq!(map_scalar_function_name("Upper").unwrap(), "UPPER");
+        assert_eq!(map_scalar_function_name("uPPeR").unwrap(), "UPPER");
     }
 }
