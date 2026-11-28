@@ -8,19 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.3.2] - 2026-11-28
 
 ### Added
-- **Complete Aggregate Pushdown (100%)**: GROUP BY queries now fully execute on SAP HANA
+- **Complete Aggregate Pushdown (100%)**: GROUP BY queries now fully execute on ABAP SQL backend
   - `PushAggregateToAbap` optimizer rule with dynamic SQL generation
   - Supports COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
-  - **Statistical Functions**: MEDIAN, STDDEV, VARIANCE now supported
-    - MEDIAN(col) - Median value
-    - STDDEV(col), STDDEV_SAMP(col), STDDEV_POP(col) - Standard deviation
-    - VAR_SAMP(col), VAR_POP(col), VARIANCE(col) - Variance
-    - Maps to SAP HANA native functions automatically
-  - **HAVING clause support**: Filter aggregated results on SAP HANA
+  - **HAVING clause support**: Filter aggregated results on backend
   - Combines with WHERE filter pushdown for maximum performance
   - 10-100x performance improvement for aggregation queries
-  - Works without CDS views - dynamic aggregates push directly to HANA
+  - Works without CDS views - dynamic aggregates push directly to ABAP SQL
   - Demo example: `examples/aggregate_pushdown_demo.rs`
+  - **Note**: Statistical functions (MEDIAN, STDDEV, VAR) not supported by ABAP SQL dialect - use CDS views
 - **Window Function Pushdown**: Window functions now execute on SAP HANA
   - `PushWindowToAbap` optimizer rule
   - Ranking functions: ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST, NTILE

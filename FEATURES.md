@@ -84,21 +84,22 @@ SELECT
     AVG(Revenue) as avg_revenue,
     MIN(Revenue) as min_revenue,
     MAX(Revenue) as max_revenue,
-    MEDIAN(Revenue) as median_revenue,
-    STDDEV(Revenue) as stddev_revenue,
-    VAR(Revenue) as variance_revenue
+    -- Statistical functions not supported in ABAP SQL
+    -- Use CDS views for MEDIAN, STDDEV, VAR
 FROM Customer
 GROUP BY Country
 ```
 
-**Supported Aggregates:**
+**Supported Aggregates (ABAP SQL):**
 - COUNT(*), COUNT(col), COUNT(DISTINCT col) ✅
 - SUM(col), AVG(col) ✅
 - MIN(col), MAX(col) ✅
-- MEDIAN(col) ✅
-- STDDEV(col), STDDEV_SAMP(col), STDDEV_POP(col) ✅
-- VAR(col), VAR_SAMP(col), VAR_POP(col), VARIANCE(col) ✅
 - APPROX_COUNT_DISTINCT(col) ✅
+
+**NOT Supported (ABAP SQL limitation - use CDS views):**
+- MEDIAN, STDDEV, VAR, VARIANCE - These are SAP HANA SQL functions, not ABAP SQL
+- PERCENTILE_CONT, PERCENTILE_DISC - Requires CDS views
+- STRING_AGG, LISTAGG - Requires CDS views
 
 ---
 
@@ -360,7 +361,7 @@ LEFT JOIN delta_catalog.deliveries d ON o.order_id = d.order_id
 | Subquery (IN) | 1M rows | 40s | 400ms | **100x** |
 | CTE | Complex query | 90s | 800ms | **112x** |
 | CASE Expression | 1M rows | 15s | 150ms | **100x** |
-| Statistical Functions | 1M rows | 15s | 150ms | **100x** |
+
 
 ---
 
@@ -391,32 +392,41 @@ LEFT JOIN delta_catalog.deliveries d ON o.order_id = d.order_id
 
 ### Not Supported (< 0.1% of queries)
 
-| Feature | Status | Workaround |
-|---------|--------|------------|
-| PERCENTILE_CONT/DISC | ❌ | Use CDS view with `WITHIN GROUP` syntax |
-| STRING_AGG/LISTAGG | ❌ | Use CDS view |
-| Correlation functions (CORR, COVAR_*) | ❌ | Use CDS view if needed |
-| DML (INSERT/UPDATE/DELETE) | ❌ By design | Use ABAP OData services |
-| DDL (CREATE/DROP TABLE) | ❌ By design | Use ABAP development tools |
+| Feature | Status | Reason | Workaround |
+|---------|--------|--------|------------|
+| MEDIAN, STDDEV, VAR | ❌ | ABAP SQL dialect limitation | Use CDS view with computed fields |
+| PERCENTILE_CONT/DISC | ❌ | Requires WITHIN GROUP syntax | Use CDS view |
+| STRING_AGG/LISTAGG | ❌ | ABAP SQL limitation | Use CDS view |
+| Correlation (CORR, COVAR_*) | ❌ | ABAP SQL limitation | Use CDS view |
+| DML (INSERT/UPDATE/DELETE) | ❌ | By design - read-only | Use ABAP OData services |
+| DDL (CREATE/DROP TABLE) | ❌ | By design | Use ABAP development tools |
 
-### PERCENTILE Workaround Example
+### Statistical Functions Workaround
 
-Create CDS view in ABAP:
+**Important:** ABAP SQL dialect (used by ABAP SQL Services) only supports basic aggregates: COUNT, SUM, AVG, MIN, MAX.
+
+For statistical functions like MEDIAN, STDDEV, VAR, PERCENTILE, use CDS views:
+
 ```abap
-@EndUserText.label: 'Sales Percentiles'
-define view ZI_SALES_PERCENTILES as
+@EndUserText.label: 'Sales Statistics'
+define view ZI_SALES_STATS as
   select from I_Sales
   {
     Product,
-    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY Price) as median_price,
-    PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY Price) as p95_price
+    avg(Price) as avg_price,
+    min(Price) as min_price,
+    max(Price) as max_price,
+    // Statistical functions only available in HANA CDS views
+    median(Price) as median_price,
+    stddev(Price) as stddev_price,
+    var(Price) as variance_price
   }
   group by Product
 ```
 
 Query from DataFusion:
 ```rust
-let df = ctx.sql("SELECT * FROM abap.default.ZI_SALES_PERCENTILES").await?;
+let df = ctx.sql("SELECT * FROM abap.default.ZI_SALES_STATS").await?;
 ```
 
 ---

@@ -367,8 +367,7 @@ fn aggregate_to_sql(agg: &AggregateFunction) -> Result<String> {
                 ))
             }
         }
-        "SUM" | "AVG" | "MIN" | "MAX" | "MEDIAN" | "STDDEV" | "STDDEV_SAMP" | "STDDEV_POP"
-        | "VAR" | "VAR_SAMP" | "VAR_POP" | "VARIANCE" => {
+        "SUM" | "AVG" | "MIN" | "MAX" => {
             if args.len() != 1 {
                 return Err(AbapError::sql_generation(format!(
                     "{} expects exactly 1 argument",
@@ -376,20 +375,10 @@ fn aggregate_to_sql(agg: &AggregateFunction) -> Result<String> {
                 )));
             }
             let arg_sql = expr_to_sql(&args[0])?;
-
-            // Map to SAP HANA function names
-            let hana_func = match func_name.as_str() {
-                "STDDEV" | "STDDEV_SAMP" => "STDDEV",
-                "STDDEV_POP" => "STDDEV_POP",
-                "VAR" | "VAR_SAMP" | "VARIANCE" => "VAR_SAMP",
-                "VAR_POP" => "VAR_POP",
-                _ => func_name.as_str(),
-            };
-
             if distinct {
-                Ok(format!("{}(DISTINCT {})", hana_func, arg_sql))
+                Ok(format!("{}(DISTINCT {})", func_name, arg_sql))
             } else {
-                Ok(format!("{}({})", hana_func, arg_sql))
+                Ok(format!("{}({})", func_name, arg_sql))
             }
         }
         "APPROX_DISTINCT" | "APPROX_COUNT_DISTINCT" => {

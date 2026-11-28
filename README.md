@@ -57,7 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ctx = SessionContext::new();
     ctx.register_catalog("abap", Arc::new(catalog));
 
-    // Query - everything pushes to SAP HANA!
+    // Query - everything pushes to ABAP SQL backend!
     let df = ctx
         .sql(
             "SELECT Country, COUNT(*) as cnt, SUM(Revenue) as total
@@ -91,11 +91,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | **Subqueries** (IN, EXISTS, Scalar) | ✅ | 100x |
 | **CTEs** (WITH clause) | ✅ | 100x |
 | **70+ Scalar Functions** | ✅ | 20x |
-| **Statistical Functions** (MEDIAN, STDDEV, VAR) | ✅ | 40-100x |
 
-### Supported Aggregates
+### Supported Aggregates (ABAP SQL Dialect)
 
-COUNT, SUM, AVG, MIN, MAX, MEDIAN, STDDEV, VARIANCE, and all variants (STDDEV_SAMP, STDDEV_POP, VAR_SAMP, VAR_POP, etc.)
+✅ COUNT, SUM, AVG, MIN, MAX, COUNT DISTINCT, APPROX_COUNT_DISTINCT
+
+❌ MEDIAN, STDDEV, VAR - Not part of ABAP SQL dialect (use CDS views)
 
 ### Supported Functions
 
