@@ -105,6 +105,48 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_HIGH_VOLUME_COUNTRIES").await?;
 
 ---
 
+## String Functions (Requires Verification) ⚠️
+
+**Status:** Many string functions in our code may NOT work in ABAP SQL dialect
+
+### Likely Supported (Core ABAP SQL) ✅
+```sql
+SELECT 
+    UPPER(CustomerName),      -- ✅ Standard
+    LOWER(CustomerName),      -- ✅ Standard  
+    SUBSTRING(Code, 1, 5),    -- ✅ Standard
+    LENGTH(CustomerName)      -- ✅ Standard
+FROM Customer
+```
+
+### Uncertain (May Not Work) ⚠️
+```sql
+SELECT
+    TRIM(CustomerName),       -- ⚠️ May not be ABAP SQL
+    REPLACE(Code, 'X', 'Y'),  -- ⚠️ May not be ABAP SQL
+    LEFT(Code, 3),            -- ⚠️ May not be ABAP SQL
+    RIGHT(Code, 3),           -- ⚠️ May not be ABAP SQL
+    LPAD(Code, 10, '0'),      -- ⚠️ May not be ABAP SQL
+    CONCAT_WS(',', a, b)      -- ⚠️ Likely not ABAP SQL
+FROM Customer
+```
+
+**Current Code:** We map 20+ string functions assuming SAP HANA SQL support
+
+**Reality:** ABAP SQL dialect only supports a small subset:
+- UPPER, LOWER ✅
+- SUBSTRING ✅
+- LENGTH ✅
+- CONCAT (via `&&`) ✅
+- Most others: ❌ or ⚠️
+
+**Recommendation:** 
+1. Test each function in your environment
+2. Use CDS views for complex string operations
+3. Fallback to DataFusion for unsupported functions
+
+---
+
 ## NOT Supported ❌
 
 ### Statistical Aggregate Functions
