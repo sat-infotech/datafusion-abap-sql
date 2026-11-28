@@ -20,11 +20,27 @@ jobs:
       - name: Extract version from tag
         id: get_version
         run: |
+          # Verify this is a tag push
+          if [[ ! $GITHUB_REF =~ ^refs/tags/ ]]; then
+            echo "❌ Error: This workflow should only run on tag pushes"
+            echo "GITHUB_REF: $GITHUB_REF"
+            exit 1
+          fi
+          
           TAG=${GITHUB_REF#refs/tags/}
           VERSION=${TAG#v}
+          
+          # Verify tag format
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "❌ Error: Tag must be in format v*.*.* (e.g., v0.3.0)"
+            echo "Got: $TAG"
+            exit 1
+          fi
+          
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "Version: ${VERSION}"
+          echo "✅ Tag: ${TAG}"
+          echo "✅ Version: ${VERSION}"
       
       - name: Verify version matches Cargo.toml
         run: |
@@ -71,7 +87,7 @@ jobs:
           echo "changelog_file=/tmp/release_notes.md" >> $GITHUB_OUTPUT
       
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.get_version.outputs.tag }}
           name: ${{ steps.get_version.outputs.tag }} - DataFusion ABAP SQL
