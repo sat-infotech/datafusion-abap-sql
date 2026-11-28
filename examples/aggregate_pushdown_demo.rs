@@ -22,8 +22,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     // Get connection string from environment
-    let conn_str =
-        env::var("ABAP_ODBC_CONNECTION_STRING").expect("ABAP_ODBC_CONNECTION_STRING not set");
+    let conn_str = env::var("ABAP_ODBC_CONNECTION_STRING").unwrap_or_else(|_| {
+        // Default: Use DSN from odbc.ini
+        "DSN=S4_ABAP_SQL;UID=YOUR_USERNAME;PWD=YOUR_PASSWORD".to_string()
+    });
 
     println!("🚀 DataFusion ABAP SQL - Aggregate Pushdown Demo\n");
 

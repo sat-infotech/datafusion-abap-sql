@@ -16,12 +16,17 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt::init();
 
     // Configure ABAP SQL connection
-    // In a real scenario, you would use proper connection string with credentials
+    // Using DSN from odbc.ini or full connection string
     let connection_string = std::env::var("ABAP_ODBC_CONNECTION_STRING").unwrap_or_else(|_| {
-        "Driver={HDBODBC};Host=api.example.com;Port=443;\
-             TypeMap=semantic;Client=100;User=USER;Pwd=PASSWORD;\
-             ServicePath=/sap/bc/sql/sql1/sap/ZI_VIEW"
-            .to_string()
+        // Option 1: Use DSN (recommended)
+        "DSN=S4_ABAP_SQL;UID=YOUR_USERNAME;PWD=YOUR_PASSWORD".to_string()
+
+        // Option 2: Full connection string
+        // "Driver=ABAP_SQL_DRIVER;HOST=my401292-api.s4hana.cloud.sap;PORT=443;\
+        //  UID=YOUR_USERNAME;PWD=YOUR_PASSWORD;\
+        //  SERVICEPATH=/sap/bc/sql/sql1/sap/S_PRIVILEGED;\
+        //  CryptoLibrary=/Users/phaniarava/ODBC_driver_for_ABAP/libsapcrypto.dylib;\
+        //  Typemap=semantic;TrustAll=true".to_string()
     });
 
     let config = AbapConnectionConfig::new(connection_string)
@@ -36,9 +41,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     ctx.register_catalog("abap", Arc::new(catalog));
 
     println!("\n=== Example 1: Simple query with projection and filter pushdown ===");
-    let sql = "SELECT CustomerID, CustomerName, Country
-               FROM abap.default.ZI_CUSTOMER
-               WHERE Country = 'US'
+    // Using I_Currency as a small reference table for testing
+    let sql = "SELECT Currency, CurrencyISOCode, CurrencyShortName
+               FROM abap.default.I_Currency
+               WHERE Currency IN ('USD', 'EUR', 'GBP')
                LIMIT 10";
 
     println!("SQL: {}", sql);
@@ -53,41 +59,55 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     println!("\n--- Results ---");
     df.show_limit(10).await?;
 
-    println!("\n=== Example 2: ABAP-to-ABAP join with pushdown ===");
-    let sql = "SELECT c.CustomerID, c.CustomerName, o.OrderID, o.OrderDate
-               FROM abap.default.ZI_CUSTOMER c
-               JOIN abap.default.ZI_SALESORDER o ON c.CustomerID = o.CustomerID
-               WHERE c.Country = 'US' AND o.OrderDate >= DATE '2024-01-01'
-               LIMIT 20";
+    println!("\n=== Example 2: String functions (testing ABAP SQL support) ===");
+    // Test which string functions work in ABAP SQL
+    let sql = "SELECT Currency,
+                      UPPER(Currency) as upper_currency,
+                      LOWER(CurrencyISOCode) as lower_code,
+                      SUBSTRING(Currency, 1, 2) as first_two
+               FROM abap.default.I_Currency
+               LIMIT 5";
 
     println!("SQL: {}", sql);
-    let df = ctx.sql(sql).await?;
+    match ctx.sql(sql).await {
+        Ok(df) => {
+            println!("✅ String functions work!");
+            df.show().await?;
+        }
+        Err(e) => println!("❌ String functions failed: {}", e),
+    }
 
-    // Show the execution plan - should show join pushed down to ABAP
-    println!("\n--- Execution Plan (note: join should be pushed to ABAP) ---");
-    let explain_batches = df.clone().explain(false, false)?.collect().await?;
-    pretty::print_batches(&explain_batches)?;
-
-    println!("\n--- Results ---");
-    df.show_limit(20).await?;
-
-    println!("\n=== Example 3: Aggregation with filter pushdown ===");
-    let sql = "SELECT Country, COUNT(*) as customer_count, SUM(TotalRevenue) as total_revenue
-               FROM abap.default.ZI_CUSTOMER
-               WHERE Status = 'ACTIVE'
-               GROUP BY Country
-               ORDER BY total_revenue DESC
+    println!("\n=== Example 3: GROUP BY aggregation ===");
+    // Test basic aggregation - should work in ABAP SQL
+    let sql = "SELECT Currency, COUNT(*) as count
+               FROM abap.default.I_Currency
+               GROUP BY Currency
                LIMIT 10";
 
     println!("SQL: {}", sql);
-    let df = ctx.sql(sql).await?;
+    match ctx.sql(sql).await {
+        Ok(df) => {
+            println!("✅ GROUP BY works!");
+            df.show().await?;
+        }
+        Err(e) => println!("❌ GROUP BY failed: {}", e),
+    }
 
-    println!("\n--- Execution Plan ---");
-    let explain_batches = df.clone().explain(false, false)?.collect().await?;
-    pretty::print_batches(&explain_batches)?;
+    println!("\n=== Example 4: Testing HAVING clause (may not work) ===");
+    // HAVING may not be supported in ABAP SQL
+    let sql = "SELECT Currency, COUNT(*) as count
+               FROM abap.default.I_Currency
+               GROUP BY Currency
+               HAVING COUNT(*) > 0";
 
-    println!("\n--- Results ---");
-    df.show().await?;
+    println!("SQL: {}", sql);
+    match ctx.sql(sql).await {
+        Ok(df) => {
+            println!("✅ HAVING works in your ABAP SQL version!");
+            df.show().await?;
+        }
+        Err(e) => println!("❌ HAVING not supported (expected): {}", e),
+    }
 
     println!("\n=== All queries completed successfully ===");
 

@@ -18,10 +18,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     // Configure ABAP SQL connection
     let connection_string = std::env::var("ABAP_ODBC_CONNECTION_STRING").unwrap_or_else(|_| {
-        "Driver={HDBODBC};Host=api.example.com;Port=443;\
-             TypeMap=semantic;Client=100;User=USER;Pwd=PASSWORD;\
-             ServicePath=/sap/bc/sql/sql1/sap/ZI_VIEW"
-            .to_string()
+        // Use DSN from odbc.ini
+        "DSN=S4_ABAP_SQL;UID=YOUR_USERNAME;PWD=YOUR_PASSWORD".to_string()
     });
 
     let config = AbapConnectionConfig::new(connection_string);
