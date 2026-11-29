@@ -165,10 +165,12 @@ mod tests {
 
     #[test]
     fn test_quote_identifier() {
+        // With natural SQL support, all identifiers are returned unquoted
+        // The ABAP SQL ODBC driver is case-insensitive for unquoted identifiers
         assert_eq!(quote_identifier("CUSTOMER"), "CUSTOMER");
-        assert_eq!(quote_identifier("Customer"), "\"Customer\"");
+        assert_eq!(quote_identifier("Customer"), "Customer");
         assert_eq!(quote_identifier("CUST_NAME"), "CUST_NAME");
-        assert_eq!(quote_identifier("cust-name"), "\"cust-name\"");
+        assert_eq!(quote_identifier("cust-name"), "cust-name");
         assert_eq!(quote_identifier("\"QUOTED\""), "\"QUOTED\"");
     }
 

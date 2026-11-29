@@ -1064,11 +1064,11 @@ mod tests {
         let expr = Expr::Case(case);
 
         let result = expr_to_sql(&expr).unwrap();
-        // Expected: CASE WHEN "status" = 'ACTIVE' THEN 'A' WHEN "status" = 'INACTIVE' THEN 'I' ELSE 'U' END
+        // Expected: CASE WHEN status = 'ACTIVE' THEN 'A' WHEN status = 'INACTIVE' THEN 'I' ELSE 'U' END
         assert!(result.starts_with("CASE"));
         assert!(result.contains("WHEN"));
-        // Column names are quoted and lowercased by DataFusion
-        assert!(result.contains("\"status\""));
+        // Column names are unquoted with natural SQL support
+        assert!(result.contains("status"));
         assert!(result.contains("ACTIVE"));
         assert!(result.contains("THEN"));
         assert!(result.contains("'A'"));
@@ -1095,10 +1095,10 @@ mod tests {
         let expr = Expr::Case(case);
 
         let result = expr_to_sql(&expr).unwrap();
-        // Expected: CASE "status" WHEN 'ACTIVE' THEN 'A' WHEN 'INACTIVE' THEN 'I' ELSE 'U' END
+        // Expected: CASE status WHEN 'ACTIVE' THEN 'A' WHEN 'INACTIVE' THEN 'I' ELSE 'U' END
         assert!(result.starts_with("CASE"));
-        // Column names are quoted and lowercased by DataFusion
-        assert!(result.contains("\"status\""));
+        // Column names are unquoted with natural SQL support
+        assert!(result.contains("status"));
         assert!(result.contains("WHEN"));
         assert!(result.contains("'ACTIVE'"));
         assert!(result.contains("THEN"));
@@ -1124,11 +1124,11 @@ mod tests {
         let expr = Expr::Case(case);
 
         let result = expr_to_sql(&expr).unwrap();
-        // Expected: CASE WHEN "price" > 100 THEN 'HIGH' WHEN "price" > 50 THEN 'MEDIUM' END
+        // Expected: CASE WHEN price > 100 THEN 'HIGH' WHEN price > 50 THEN 'MEDIUM' END
         assert!(result.starts_with("CASE"));
         assert!(result.contains("WHEN"));
-        // Column names are quoted and lowercased by DataFusion
-        assert!(result.contains("\"price\""));
+        // Column names are unquoted with natural SQL support
+        assert!(result.contains("price"));
         assert!(result.contains("100"));
         assert!(result.contains("THEN"));
         assert!(result.contains("'HIGH'"));
@@ -1159,11 +1159,11 @@ mod tests {
         let expr = Expr::Case(outer_case);
 
         let result = expr_to_sql(&expr).unwrap();
-        // Expected: CASE WHEN "status" = 'ACTIVE' THEN CASE WHEN "quantity" > 10 THEN 'BULK' ELSE 'SINGLE' END ELSE 'UNKNOWN' END
+        // Expected: CASE WHEN status = 'ACTIVE' THEN CASE WHEN quantity > 10 THEN 'BULK' ELSE 'SINGLE' END ELSE 'UNKNOWN' END
         assert!(result.starts_with("CASE"));
-        // Column names are quoted and lowercased by DataFusion
-        assert!(result.contains("\"status\""));
-        assert!(result.contains("\"quantity\""));
+        // Column names are unquoted with natural SQL support
+        assert!(result.contains("status"));
+        assert!(result.contains("quantity"));
         // Should contain nested CASE
         let case_count = result.matches("CASE").count();
         assert_eq!(
@@ -1204,11 +1204,11 @@ mod tests {
         let expr = Expr::Case(case);
 
         let result = expr_to_sql(&expr).unwrap();
-        // Expected: CASE WHEN "status" = 'ACTIVE' AND "balance" > 1000 THEN 'PREMIUM' WHEN "status" = 'ACTIVE' OR "status" = 'PENDING' THEN 'STANDARD' ELSE 'BASIC' END
+        // Expected: CASE WHEN status = 'ACTIVE' AND balance > 1000 THEN 'PREMIUM' WHEN status = 'ACTIVE' OR status = 'PENDING' THEN 'STANDARD' ELSE 'BASIC' END
         assert!(result.contains("CASE"));
-        // Column names are quoted and lowercased by DataFusion
-        assert!(result.contains("\"status\""));
-        assert!(result.contains("\"balance\""));
+        // Column names are unquoted with natural SQL support
+        assert!(result.contains("status"));
+        assert!(result.contains("balance"));
         assert!(result.contains("AND"));
         assert!(result.contains("OR"));
         assert!(result.contains("PREMIUM"));
