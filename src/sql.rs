@@ -880,7 +880,7 @@ impl SelectBuilder {
             // Split schema.table and quote each part
             self.table
                 .split('.')
-                .map(|part| quote_identifier(part))
+                .map(quote_identifier)
                 .collect::<Vec<_>>()
                 .join(".")
         } else {
