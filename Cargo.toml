@@ -25,14 +25,19 @@ datafusion-sql = "56.0"
 datafusion-optimizer = "56.0"
 datafusion-physical-plan = "56.0"
 
-# Arrow (v60 to match datafusion v56 and arrow-odbc v27)
+# Arrow (v60 to match datafusion v56 and arrow-odbc-abap v27)
 arrow = "60.2"
 arrow-array = "60.2"
 arrow-schema = "60.2"
-arrow-odbc = "27.1"
+# Using arrow-odbc-abap: ODBC 3.5 compatible fork for ABAP SQL driver
+# Original arrow-odbc enables odbc_version_3_80 which conflicts with ABAP SQL's requirement for odbc_version_3_5
+arrow-odbc-abap = "27.1"
 
-# ODBC (version must match arrow-odbc's dependency - arrow-odbc 27 uses odbc-api 30)
-odbc-api = "30"
+# ODBC (version must match arrow-odbc-abap's dependency - uses odbc-api 30)
+# CRITICAL: ABAP SQL ODBC driver only supports ODBC 3.5!
+# Must disable default features to avoid conflict with odbc_version_3_80
+# See: https://community.sap.com/t5/technology-blog-posts-by-sap/rust-and-abap-odbc/ba-p/14118190
+odbc-api = { version = "30", default-features = false, features = ["odbc_version_3_5"] }
 
 # Async runtime
 tokio = { version = "1.42", features = ["full"] }
@@ -75,3 +80,7 @@ path = "examples/scalar_functions_demo.rs"
 [[example]]
 name = "aggregate_pushdown_demo"
 path = "examples/aggregate_pushdown_demo.rs"
+
+[[example]]
+name = "minimal_odbc_test"
+path = "examples/minimal_odbc_test.rs"

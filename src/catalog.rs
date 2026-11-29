@@ -82,7 +82,9 @@ impl CatalogProvider for AbapCatalogProvider {
     }
 
     fn schema(&self, name: &str) -> Option<Arc<dyn SchemaProvider>> {
-        self.schemas.read().get(name).map(|s| s.clone() as _)
+        // Auto-create schema if it doesn't exist
+        // This allows queries like: SELECT * FROM abap.ZSQLSB.I_BusinessPartner
+        Some(self.schema_or_create(name))
     }
 }
 
@@ -144,8 +146,19 @@ impl SchemaProvider for AbapSchemaProvider {
         }
 
         // Try to create table on-demand with federation support
-        tracing::debug!("Loading ABAP table on-demand: {}", name);
-        let result = create_federated_table(name.to_string(), self.pool.clone()).await;
+        // DataFusion lowercases table names, but ABAP SQL requires uppercase
+        // Convert back to uppercase for ABAP SQL compatibility
+        let uppercase_name = name.to_uppercase();
+        let uppercase_schema = self.name.to_uppercase();
+
+        let full_table_name = if self.name == "default" {
+            uppercase_name
+        } else {
+            format!("{}.{}", uppercase_schema, uppercase_name)
+        };
+
+        tracing::debug!("Loading ABAP table on-demand: {}", full_table_name);
+        let result = create_federated_table(full_table_name, self.pool.clone()).await;
 
         match result {
             Ok(table) => {

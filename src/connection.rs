@@ -126,7 +126,7 @@ impl AbapConnectionPool {
     pub async fn test_connection(&self) -> Result<()> {
         self.with_connection(|conn| {
             let mut stmt = conn
-                .prepare("SELECT 1 FROM DUMMY")
+                .prepare("SELECT * FROM SYS.DUMMY")
                 .map_err(|e| AbapError::config(format!("Test query failed: {}", e)))?;
 
             stmt.execute(())

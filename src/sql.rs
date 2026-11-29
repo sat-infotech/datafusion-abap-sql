@@ -875,7 +875,18 @@ impl SelectBuilder {
         }
 
         // FROM clause
-        write!(sql, " FROM {}", quote_identifier(&self.table)).unwrap();
+        // Handle schema.table format by quoting each part separately
+        let quoted_table = if self.table.contains('.') {
+            // Split schema.table and quote each part
+            self.table
+                .split('.')
+                .map(|part| quote_identifier(part))
+                .collect::<Vec<_>>()
+                .join(".")
+        } else {
+            quote_identifier(&self.table)
+        };
+        write!(sql, " FROM {}", quoted_table).unwrap();
 
         // WHERE clause
         if !self.filters.is_empty() {

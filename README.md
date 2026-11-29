@@ -57,7 +57,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ctx = SessionContext::new();
     ctx.register_catalog("abap", Arc::new(catalog));
 
-    // Query - everything pushes to ABAP SQL backend!
+    // Query - natural SQL, no quotes needed!
+    // Everything pushes to ABAP SQL backend for maximum performance
     let df = ctx
         .sql(
             "SELECT Country, COUNT(*) as cnt, SUM(Revenue) as total
@@ -101,7 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ❌ MEDIAN, STDDEV, VAR - Not part of ABAP SQL dialect (use CDS views)
 
-[See detailed limitations →](ABAP_SQL_LIMITATIONS.md)
+[See detailed limitations →](TECHNICAL_NOTES.md#abap-sql-dialect-limitations)
 
 ### Supported Functions
 
@@ -186,6 +187,7 @@ let df = ctx
 
 - 📚 **[Getting Started Guide](GETTING_STARTED.md)** - Setup and basic usage
 - 🎯 **[Features Documentation](FEATURES.md)** - Complete feature list with examples
+- 🔧 **[Technical Notes](TECHNICAL_NOTES.md)** - ODBC 3.5, case sensitivity, limitations, troubleshooting
 - 📝 **[Changelog](CHANGELOG.md)** - Version history
 - 🤝 **[Contributing Guide](CONTRIBUTING.md)** - Development guide
 
@@ -206,7 +208,7 @@ let df = ctx
 
 3. **ABAP SQL Service** - Enabled in SAP S/4HANA Cloud or On-Premise
 
-[Detailed setup instructions →](GETTING_STARTED.md#prerequisites)
+[Detailed setup instructions →](TECHNICAL_NOTES.md#driver-configuration)
 
 ---
 
@@ -260,7 +262,7 @@ let df = ctx
 
 **99.9% of analytics queries are fully supported.** Only exotic functions need CDS views.
 
-[Complete limitations →](FEATURES.md#known-limitations)
+[Complete limitations →](TECHNICAL_NOTES.md#abap-sql-dialect-limitations)
 
 ---
 
@@ -316,7 +318,8 @@ Apache License 2.0 - See [LICENSE](LICENSE) for details
 
 - [Apache DataFusion](https://github.com/apache/arrow-datafusion) - SQL query engine
 - [Apache Arrow](https://github.com/apache/arrow-rs) - Columnar data format
-- [arrow-odbc](https://github.com/pacman82/arrow-odbc) - ODBC to Arrow bridge
+- [arrow-odbc-abap](https://github.com/YOUR-ORG/arrow-odbc-abap) - ODBC 3.5 compatible fork for ABAP SQL
+- [arrow-odbc](https://github.com/pacman82/arrow-odbc) - Original ODBC to Arrow bridge
 - [datafusion-federation](https://github.com/datafusion-contrib/datafusion-federation) - Federation framework
 
 ---

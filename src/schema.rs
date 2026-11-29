@@ -3,13 +3,13 @@
 use crate::connection::AbapConnectionPool;
 use crate::error::{AbapError, Result};
 use arrow::array::RecordBatchReader;
-use arrow_odbc::OdbcReaderBuilder;
+use arrow_odbc_abap::OdbcReaderBuilder;
 use arrow_schema::{DataType, Field, Schema};
 
 /// Infer the Arrow schema for an ABAP SQL table/view
 ///
 /// This executes a metadata-only query (`SELECT * FROM <table> WHERE 1 = 0`)
-/// and inspects the result set metadata via arrow-odbc.
+/// and inspects the result set metadata via arrow-odbc-abap.
 pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result<Schema> {
     let table_name = table_name.to_string();
     let pool = pool.clone();
@@ -33,10 +33,20 @@ pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result
             })?;
 
         // Execute metadata-only query
-        let query = format!(
-            "SELECT * FROM {} WHERE 1 = 0",
+        // Handle schema.table format by quoting each part separately
+        let quoted_table = if table_name.contains('.') {
+            // Split schema.table and quote each part
+            let parts: Vec<&str> = table_name.split('.').collect();
+            parts
+                .iter()
+                .map(|part| quote_identifier(part))
+                .collect::<Vec<_>>()
+                .join(".")
+        } else {
             quote_identifier(&table_name)
-        );
+        };
+
+        let query = format!("SELECT * FROM {} WHERE 1 = 0", quoted_table);
         tracing::debug!("Schema inference query: {}", query);
 
         let mut stmt = connection
@@ -58,11 +68,21 @@ pub async fn infer_schema(pool: &AbapConnectionPool, table_name: &str) -> Result
 
         let arrow_schema = reader.schema();
 
-        // Apply SAP-specific type mappings
+        // Apply SAP-specific type mappings and lowercase field names
+        // This allows DataFusion's SQL parser to match fields without quotes
         let fields: Vec<Field> = arrow_schema
             .fields()
             .iter()
-            .map(|field| apply_sap_type_mapping(field.as_ref()))
+            .map(|field| {
+                let mapped_field = apply_sap_type_mapping(field.as_ref());
+                // Lowercase the field name for DataFusion compatibility
+                Field::new(
+                    mapped_field.name().to_lowercase(),
+                    mapped_field.data_type().clone(),
+                    mapped_field.is_nullable(),
+                )
+                .with_metadata(mapped_field.metadata().clone())
+            })
             .collect();
 
         Ok(Schema::new(fields))
@@ -122,18 +142,10 @@ pub fn quote_identifier(identifier: &str) -> String {
         return identifier.to_string();
     }
 
-    // Check if quoting is necessary (contains special chars or is case-sensitive)
-    if identifier
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && identifier.chars().all(|c| !c.is_ascii_lowercase())
-    {
-        // All uppercase alphanumeric - no quoting needed
-        identifier.to_string()
-    } else {
-        // Quote it
-        format!("\"{}\"", identifier.replace('"', "\"\""))
-    }
+    // ABAP SQL ODBC driver is case-insensitive for unquoted identifiers
+    // So we don't need to quote anything - just return as-is
+    // The driver will match column names case-insensitively
+    identifier.to_string()
 }
 
 /// Parse a fully qualified table name into schema and table components

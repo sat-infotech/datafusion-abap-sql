@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Updated to DataFusion 56.0 and Arrow 60.2
-- Updated to arrow-odbc 27.1 (latest stable)
+- Updated to arrow-odbc-abap 27.1 (ODBC 3.5 compatible fork)
 - Improved error messages for unsupported operations
 - Better tracing and logging for debugging
 - Enhanced README with performance tips and examples
@@ -95,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ODBC connectivity to SAP S/4HANA Cloud
 - Basic query pushdown (projections, filters, limits)
 - Schema discovery with SAP type mapping
-- Arrow integration via `arrow-odbc`
+- Arrow integration via `arrow-odbc-abap`
 - Async support with Tokio
 - Connection pooling
 - Basic examples and documentation

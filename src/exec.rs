@@ -4,7 +4,7 @@ use crate::connection::AbapConnectionPool;
 use crate::error::{AbapError, Result};
 use arrow::datatypes::SchemaRef;
 use arrow::record_batch::RecordBatch;
-use arrow_odbc::OdbcReaderBuilder;
+use arrow_odbc_abap::OdbcReaderBuilder;
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::execution::{RecordBatchStream, SendableRecordBatchStream, TaskContext};
 use datafusion::physical_expr::{EquivalenceProperties, Partitioning};

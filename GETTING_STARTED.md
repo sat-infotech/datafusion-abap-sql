@@ -19,11 +19,22 @@ brew install unixodbc
 # Built-in - no installation needed
 ```
 
-### 2. Install SAP HANA ODBC Driver
+### 2. Install ABAP SQL ODBC Driver
 
-1. Download SAP HANA Client from SAP Support Portal
-2. Install with ODBC support
-3. Driver name: `HDBODBC` (or `HDBODBC32` for 32-bit)
+1. Download **ABAP SQL ODBC Driver** from SAP Support Portal
+   - **Not** the HANA Client ODBC driver (HDBODBC)
+   - Look for "ODBC driver for ABAP" or "ABAP SQL ODBC driver"
+2. Extract driver files (e.g., to `/opt/abap_driver` or `~/ODBC_driver_for_ABAP`)
+3. Required files:
+   - `ODBC_driver_for_ABAP.dylib` (macOS) or `.so` (Linux)
+   - `libsapcrypto.dylib/.so`
+   - `libregexpcre2.dylib/.so`
+   - ICU libraries (libicu*.dylib/.so)
+
+**Important:** The ABAP SQL ODBC driver is different from HANA ODBC driver:
+- ABAP SQL driver connects via HTTPS to ABAP SQL Services
+- HANA driver connects directly to HANA database
+- This library requires the **ABAP SQL driver**
 
 ### 3. Verify ODBC Installation
 
@@ -31,9 +42,9 @@ brew install unixodbc
 # List available drivers
 odbcinst -q -d
 
-# Should show:
-# [HDBODBC]
-# Driver=/path/to/libodbcHDB.so
+# Should show ABAP_SQL_DRIVER or similar:
+# [ABAP_SQL_DRIVER]
+# Driver=/path/to/ODBC_driver_for_ABAP.dylib
 ```
 
 ---
@@ -464,40 +475,16 @@ cargo test --all-features
 
 ---
 
-## Common Issues
+## Troubleshooting
 
-### Issue: "Driver not found"
+For detailed troubleshooting, see [TECHNICAL_NOTES.md](TECHNICAL_NOTES.md#troubleshooting).
 
-**Solution:**
-```bash
-# Check ODBC drivers
-odbcinst -q -d
+### Quick Fixes
 
-# If HDBODBC missing, reinstall SAP HANA Client
-```
-
-### Issue: "Connection timeout"
-
-**Solution:**
-```rust
-let config = AbapConnectionConfig::new(connection_string)
-    .with_connection_timeout(60); // Increase timeout
-```
-
-### Issue: "Query not pushed down"
-
-**Solution:**
-1. Check if optimizer rule is registered
-2. Verify query uses only ABAP tables
-3. Use `df.explain(false, false)?` to view plan
-
-### Issue: "Column name case mismatch"
-
-**Solution:**
-```sql
--- Use quoted identifiers for case-sensitive columns
-SELECT "CustomerId", "CustomerName" FROM Customer
-```
+- **"Driver not found"**: Check `odbcinst -q -d` and verify ODBCSYSINI
+- **"Connection timeout"**: Use `.with_connection_timeout(60)`
+- **"Query not pushed down"**: Check `df.explain(false, false)?` for `AbapExec` nodes
+- **"Table not found"**: Verify table exists in ABAP (not a case issue - catalog auto-uppercases)
 
 ---
 
@@ -544,6 +531,7 @@ Configure SAP user with read-only privileges for the ABAP SQL service.
 ## Next Steps
 
 - **Features:** See [FEATURES.md](FEATURES.md) for complete feature list
+- **Technical Details:** See [TECHNICAL_NOTES.md](TECHNICAL_NOTES.md) for ODBC 3.5, case sensitivity, limitations
 - **Examples:** Explore `examples/` directory
 - **API Docs:** Run `cargo doc --open`
 - **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md)

@@ -469,6 +469,7 @@ let df = ctx.sql("SELECT * FROM abap.default.ZI_SALES_STATS").await?;
 ## Next Steps
 
 - **Quick Start:** See [GETTING_STARTED.md](GETTING_STARTED.md)
+- **Technical Details:** See [TECHNICAL_NOTES.md](TECHNICAL_NOTES.md)
 - **Examples:** Check `examples/` directory
 - **API Docs:** Run `cargo doc --open`
 - **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md)
